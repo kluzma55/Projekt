@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'widgets/saved_notification.dart';
 
 import 'package:flutter/material.dart';
 
@@ -30,9 +30,6 @@ class _PreviewDiaryState extends State<PreviewDiary> {
       '${_selectedDate.year}-'
       '${_selectedDate.month.toString().padLeft(2, '0')}-'
       '${_selectedDate.day.toString().padLeft(2, '0')}';
-
-  bool _showConfirmation = false;
-  Timer? _timer;
 
   static const green = Color(0xFF35634B);
 
@@ -85,25 +82,7 @@ class _PreviewDiaryState extends State<PreviewDiary> {
 
     if (!mounted) return;
 
-    _timer?.cancel();
-
-    setState(() {
-      _showConfirmation = true;
-    });
-
-    _timer = Timer(const Duration(seconds: 3), () {
-      if (mounted) {
-        setState(() {
-          _showConfirmation = false;
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
+    showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
   }
 
   @override
@@ -169,40 +148,6 @@ class _PreviewDiaryState extends State<PreviewDiary> {
                   ),
               ],
             ),
-
-            if (_showConfirmation)
-              Positioned(
-                top: 12,
-                left: 20,
-                right: 20,
-                child: Material(
-                  color: green,
-                  elevation: 3,
-                  borderRadius: BorderRadius.circular(12),
-                  child: const Padding(
-                    padding: EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.check_circle_outline,
-                          color: Colors.white,
-                          size: 21,
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Aktivita byla zapsána do deníku.',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
       ),

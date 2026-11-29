@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../widgets/bottom_navigation.dart';
+import '../widgets/app_screen_header.dart';
+import '../widgets/save_entry_button.dart';
+import '../widgets/app_colors.dart';
 
 import '../models/tables/activity_log.dart';
 
@@ -19,12 +21,12 @@ class CustomActivityScreen extends StatefulWidget {
 }
 
 class _CustomActivityScreenState extends State<CustomActivityScreen> {
-  static const background = Color(0xFFF6F7EF);
-  static const green = Color(0xFF35634B);
-  static const darkGreen = Color(0xFF233B2D);
-  static const lightGreen = Color(0xFFE7EEDB);
-  static const borderColor = Color(0xFFD5DACF);
-  static const hintColor = Color(0xFF94998F);
+  static const background = AppColors.background;
+  static const green = AppColors.green;
+  static const darkGreen = AppColors.darkGreen;
+  static const lightGreen = AppColors.lightGreen;
+  static const borderColor = AppColors.border;
+  static const hintColor = AppColors.hint;
 
   final _formKey = GlobalKey<FormState>();
 
@@ -51,37 +53,6 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
     _duration.dispose();
     _distance.dispose();
     super.dispose();
-  }
-
-  String get formattedDate {
-    const days = [
-      'Pondělí',
-      'Úterý',
-      'Středa',
-      'Čtvrtek',
-      'Pátek',
-      'Sobota',
-      'Neděle',
-    ];
-
-    const months = [
-      'ledna',
-      'února',
-      'března',
-      'dubna',
-      'května',
-      'června',
-      'července',
-      'srpna',
-      'září',
-      'října',
-      'listopadu',
-      'prosince',
-    ];
-
-    return '${days[_date.weekday - 1]} '
-        '${_date.day}. ${months[_date.month - 1]} '
-        '${_date.year}';
   }
 
   double? _parseNumber(String value) {
@@ -167,245 +138,198 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: background,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: _submitted
-                ? AutovalidateMode.onUserInteraction
-                : AutovalidateMode.disabled,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextButton.icon(
-                  onPressed: _saving ? null : () => Navigator.maybePop(context),
-                  icon: const Icon(Icons.chevron_left),
-                  label: const Text('Zpět'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: green,
-                    padding: EdgeInsets.zero,
-                  ),
-                ),
+      body: Column(
+        children: [
+          AppScreenHeader(
+            title: 'Vlastní aktivita',
+            createdAt: _date,
+            onBack: () {
+              if (!_saving) Navigator.maybePop(context);
+            },
+          ),
 
-                const SizedBox(height: 4),
-
-                const Text(
-                  'Vlastní aktivita',
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: darkGreen,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                Row(
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: Form(
+                key: _formKey,
+                autovalidateMode: _submitted
+                    ? AutovalidateMode.onUserInteraction
+                    : AutovalidateMode.disabled,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.calendar_month_outlined,
-                      color: green,
-                      size: 19,
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      formattedDate,
-                      style: const TextStyle(
-                        color: Color(0xFF858B80),
-                        fontSize: 14,
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: lightGreen,
+                        borderRadius: BorderRadius.circular(18),
                       ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: lightGreen,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Center(
-                          child: Text(
-                            'Ze seznamu',
-                            style: TextStyle(color: Color(0xFF858B80)),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Center(
-                            child: Text(
-                              'Vlastní aktivita',
-                              style: TextStyle(
-                                color: green,
-                                fontWeight: FontWeight.w500,
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Center(
+                              child: Text(
+                                'Ze seznamu',
+                                style: TextStyle(color: AppColors.muted),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                const Text(
-                  'Název aktivity',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: darkGreen,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                TextFormField(
-                  controller: _name,
-                  enabled: !_saving,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    hintText: 'Chůze',
-                    hintStyle: const TextStyle(color: hintColor),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: _border(borderColor),
-                    enabledBorder: _border(borderColor),
-                    focusedBorder: _border(green),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Zadejte název aktivity';
-                    }
-
-                    return null;
-                  },
-                ),
-
-                const SizedBox(height: 10),
-
-                const Text(
-                  'Aktivita · podrobnosti',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: darkGreen,
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Column(
-                    children: [
-                      _activityField('Vydaná energie', '30', 'kcal', _energy),
-                      const Divider(color: borderColor),
-                      _activityField(
-                        'Doba trvání',
-                        '30',
-                        'min',
-                        _duration,
-                        integer: true,
-                      ),
-                      const Divider(color: borderColor),
-                      _activityField(
-                        'Vzdálenost',
-                        '10',
-                        'km',
-                        _distance,
-                        optional: true,
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFEBDE),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.info_outline,
-                        color: Color(0xFFB19A4A),
-                        size: 22,
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Zadejte pouze kalorie vydané na '
-                          'aktivitu bez bazálního metabolismu. '
-                          'Ten už počítáme automaticky.',
-                          style: TextStyle(
-                            color: darkGreen,
-                            fontSize: 14,
-                            height: 1.4,
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Center(
+                                child: Text(
+                                  'Vlastní aktivita',
+                                  style: TextStyle(
+                                    color: green,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
 
-                if (_saveError != null) ...[
-                  const SizedBox(height: 12),
-                  Text(_saveError!, style: const TextStyle(color: Colors.red)),
-                ],
+                    const SizedBox(height: 20),
 
-                const SizedBox(height: 12),
+                    const Text(
+                      'Název aktivity',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: darkGreen,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
 
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _saving ? null : _saveActivity,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: green,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
+                    const SizedBox(height: 8),
+
+                    TextFormField(
+                      controller: _name,
+                      enabled: !_saving,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        hintText: 'Chůze',
+                        hintStyle: const TextStyle(color: hintColor),
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: _border(borderColor),
+                        enabledBorder: _border(borderColor),
+                        focusedBorder: _border(green),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Zadejte název aktivity';
+                        }
+                        return null;
+                      },
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    const Text(
+                      'Aktivita · podrobnosti',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: darkGreen,
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Column(
+                        children: [
+                          _activityField(
+                            'Vydaná energie',
+                            '30',
+                            'kcal',
+                            _energy,
+                          ),
+
+                          const Divider(color: borderColor),
+
+                          _activityField(
+                            'Doba trvání',
+                            '30',
+                            'min',
+                            _duration,
+                            integer: true,
+                          ),
+
+                          const Divider(color: borderColor),
+
+                          _activityField(
+                            'Vzdálenost',
+                            '10',
+                            'km',
+                            _distance,
+                            optional: true,
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFEBDE),
                         borderRadius: BorderRadius.circular(18),
                       ),
-                    ),
-                    child: Text(
-                      _saving ? 'Ukládání...' : 'Zapsat do deníku',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
+                      child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: Color(0xFFB19A4A),
+                            size: 22,
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Zadejte pouze kalorie vydané na '
+                              'aktivitu bez bazálního metabolismu. '
+                              'Ten už počítáme automaticky.',
+                              style: TextStyle(
+                                color: darkGreen,
+                                fontSize: 14,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
+
+                    const SizedBox(height: 12),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
 
-      bottomNavigationBar: const AppBottomNavigation(selectedIndex: 1),
+          SaveEntryButton(
+            onPressed: _saveActivity,
+            loading: _saving,
+            errorMessage: _saveError,
+          ),
+        ],
+      ),
     );
   }
 
