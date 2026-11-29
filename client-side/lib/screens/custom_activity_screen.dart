@@ -9,11 +9,13 @@ import '../models/tables/activity_log.dart';
 class CustomActivityScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final Future<void> Function(ActivityLog) onSave;
+  final VoidCallback? onCatalogActivity;
 
   const CustomActivityScreen({
     super.key,
     this.selectedDate,
     required this.onSave,
+    this.onCatalogActivity,
   });
 
   @override
@@ -141,7 +143,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
       body: Column(
         children: [
           AppScreenHeader(
-            title: 'Vlastní aktivita',
+            title: 'Zápis aktivity',
             createdAt: _date,
             onBack: () {
               if (!_saving) Navigator.maybePop(context);
@@ -167,11 +169,17 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Expanded(
-                            child: Center(
-                              child: Text(
-                                'Ze seznamu',
-                                style: TextStyle(color: AppColors.muted),
+                          Expanded(
+                            child: InkWell(
+                              onTap: _saving ? null : widget.onCatalogActivity,
+                              child: const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Center(
+                                  child: Text(
+                                    'Ze seznamu',
+                                    style: TextStyle(color: AppColors.muted),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -211,6 +219,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     const SizedBox(height: 8),
 
                     TextFormField(
+                      cursorColor: AppColors.green,
                       controller: _name,
                       enabled: !_saving,
                       textCapitalization: TextCapitalization.sentences,
@@ -363,6 +372,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
         SizedBox(
           width: 132,
           child: TextFormField(
+            cursorColor: AppColors.green,
             controller: controller,
             enabled: !_saving,
             keyboardType: TextInputType.numberWithOptions(decimal: !integer),
