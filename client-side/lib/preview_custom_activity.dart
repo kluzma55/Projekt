@@ -2,6 +2,7 @@ import 'widgets/saved_notification.dart';
 
 import 'package:flutter/material.dart';
 
+import 'screens/catalog_activity_screen.dart';
 import 'screens/custom_activity_screen.dart';
 import 'database/user_database.dart';
 import 'models/tables/activity_log.dart';
@@ -62,15 +63,13 @@ class _PreviewDiaryState extends State<PreviewDiary> {
   }
 
   Future<void> _openActivity() async {
+    _showCatalog = true;
     final result = await Navigator.push<ActivityLog>(
       context,
       MaterialPageRoute(
-        builder: (context) => CustomActivityScreen(
-          selectedDate: _selectedDate,
-
-          // Zatím pouze testovací uložení do paměti.
-          onSave: (activity) async {
-            await _database.insertActivityLog(activity);
+        builder: (context) => StatefulBuilder(
+          builder: (context, setScreenState) {
+            return _buildActivityScreen(setScreenState);
           },
         ),
       ),
@@ -83,6 +82,36 @@ class _PreviewDiaryState extends State<PreviewDiary> {
     if (!mounted) return;
 
     showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
+  }
+
+  bool _showCatalog = true;
+
+  Widget _buildActivityScreen(StateSetter setScreenState) {
+    if (_showCatalog) {
+      return CatalogActivityScreen(
+        selectedDate: _selectedDate,
+        onSave: (activity) async {
+          await _database.insertActivityLog(activity);
+        },
+        onCustomActivity: () {
+          setScreenState(() {
+            _showCatalog = false;
+          });
+        },
+      );
+    }
+
+    return CustomActivityScreen(
+      selectedDate: _selectedDate,
+      onSave: (activity) async {
+        await _database.insertActivityLog(activity);
+      },
+      onCatalogActivity: () {
+        setScreenState(() {
+          _showCatalog = true;
+        });
+      },
+    );
   }
 
   @override
@@ -125,7 +154,7 @@ class _PreviewDiaryState extends State<PreviewDiary> {
                 ElevatedButton.icon(
                   onPressed: _openActivity,
                   icon: const Icon(Icons.add),
-                  label: const Text('Přidat vlastní aktivitu'),
+                  label: const Text('Přidat aktivitu'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: green,
                     foregroundColor: Colors.white,
