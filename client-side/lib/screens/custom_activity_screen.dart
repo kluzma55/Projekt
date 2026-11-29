@@ -150,7 +150,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
 
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               child: Form(
                 key: _formKey,
                 autovalidateMode: _submitted
@@ -197,7 +197,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 20),
 
                     const Text(
                       'Název aktivity',
@@ -231,7 +231,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                       },
                     ),
 
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 20),
 
                     const Text(
                       'Aktivita · podrobnosti',
@@ -242,7 +242,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
 
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -283,7 +283,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 20),
 
                     Container(
                       padding: const EdgeInsets.all(12),
