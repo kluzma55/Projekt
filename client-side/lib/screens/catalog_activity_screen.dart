@@ -6,6 +6,13 @@ import '../models/tables/activity_log.dart';
 import '../models/tables/user_profile.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
+import '../widgets/app_tokens.dart';
+import '../widgets/primitives/app_card.dart';
+import '../widgets/primitives/app_controls.dart';
+import '../widgets/primitives/app_form_scaffold.dart';
+import '../widgets/primitives/app_labeled_input_row.dart';
+import '../widgets/primitives/app_search_bar.dart';
+import '../widgets/primitives/app_segmented_tabs.dart';
 import '../widgets/save_entry_button.dart';
 
 class CatalogActivityScreen extends StatefulWidget {
@@ -187,296 +194,215 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     }
   }
 
-  OutlineInputBorder _border(Color color) {
-    return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: color),
-    );
+  String? _validateNumber(
+    String? value, {
+    bool optional = false,
+    bool integer = false,
+  }) {
+    final text = value?.trim() ?? '';
+
+    if (text.isEmpty) {
+      return optional ? null : 'Povinný údaj';
+    }
+
+    final number = double.tryParse(text.replaceAll(',', '.'));
+
+    if (number == null || !number.isFinite || number <= 0) {
+      return 'Neplatná hodnota';
+    }
+
+    if (integer && int.tryParse(text) == null) {
+      return 'Celé minuty';
+    }
+
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final kcal = _estimatedKcal;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          AppScreenHeader(
-            title: 'Zápis aktivity',
-            createdAt: _date,
-            onBack: () {
-              if (!_saving) Navigator.maybePop(context);
-            },
-          ),
-
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: Form(
-                key: _formKey,
-                autovalidateMode: _submitted
-                    ? AutovalidateMode.onUserInteraction
-                    : AutovalidateMode.disabled,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return AppFormScaffold(
+      header: AppScreenHeader(
+        title: 'Zápis aktivity',
+        createdAt: _date,
+        onBack: () {
+          if (!_saving) Navigator.maybePop(context);
+        },
+      ),
+      body: Form(
+        key: _formKey,
+        autovalidateMode: _submitted
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppSegmentedTabs(
+              tabs: const ['Ze seznamu', 'Vlastní aktivita'],
+              selectedIndex: 0,
+              enabled: !_saving,
+              onChanged: (index) {
+                if (index == 1) widget.onCustomActivity?.call();
+              },
+            ),
+            const SizedBox(height: AppSpacing.sectionGap),
+            if (_selected == null) ...[
+              AppSearchBar(
+                controller: _search,
+                enabled: !_saving,
+                onChanged: (_) => setState(() {}),
+                hintText: 'Vyhledat aktivitu',
+              ),
+              const SizedBox(height: AppSpacing.sectionGap),
+            ],
+            if (_loading)
+              const Center(
+                child: CircularProgressIndicator(color: AppColors.green),
+              )
+            else if (_loadError != null)
+              Text(_loadError!)
+            else if (_search.text.trim().isNotEmpty && _selected == null)
+              if (_filteredActivities.isEmpty)
+                const Text('Žádná aktivita nebyla nalezena.')
+              else
+                _buildActivityList(),
+            if (_selected != null) ...[
+              AppTintedBanner(
+                backgroundColor: AppColors.lightGreen,
+                borderRadius: AppRadii.button,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
                   children: [
-                    _buildTabs(),
-
-                    const SizedBox(height: 20),
-
-                    if (_selected == null)
-                      TextFormField(
-                        cursorColor: AppColors.green,
-                        controller: _search,
-                        enabled: !_saving,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Vyhledat aktivitu',
-                          prefixIcon: const Icon(
-                            Icons.search,
-                            color: AppColors.green,
-                          ),
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: _border(AppColors.border),
-                          enabledBorder: _border(AppColors.border),
-                          focusedBorder: _border(AppColors.green),
-                        ),
-                      ),
-
-                    const SizedBox(height: 16),
-
-                    if (_loading)
-                      const Center(child: CircularProgressIndicator())
-                    else if (_loadError != null)
-                      Text(_loadError!)
-                    else if (_search.text.trim().isNotEmpty &&
-                        _selected == null)
-                      if (_filteredActivities.isEmpty)
-                        const Text('Žádná aktivita nebyla nalezena.')
-                      else
-                        _buildActivityList(),
-
-                    if (_selected != null) ...[
-                      const SizedBox(height: 20),
-
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F6E8),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.directions_run,
-                              color: AppColors.green,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                _selected!.name,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.darkGreen,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Změnit aktivitu',
-                              icon: const Icon(
-                                Icons.close,
-                                color: AppColors.green,
-                              ),
-                              onPressed: _saving
-                                  ? null
-                                  : () {
-                                      setState(() {
-                                        _selected = null;
-                                        _search.clear();
-                                        _duration.clear();
-                                        _distance.clear();
-                                        _saveError = null;
-                                        _submitted = false;
-                                      });
-                                    },
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const Text(
-                        'Aktivita · podrobnosti',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                    const Icon(
+                      Icons.directions_run,
+                      color: AppColors.green,
+                    ),
+                    const SizedBox(width: AppSpacing.itemGap),
+                    Expanded(
+                      child: Text(
+                        _selected!.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
                           color: AppColors.darkGreen,
                         ),
                       ),
-
-                      const SizedBox(height: 12),
-
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          children: [
-                            _numberField(
-                              'Doba trvání',
-                              '30',
-                              'min',
-                              _duration,
-                              integer: true,
-                            ),
-
-                            if (_selected!.hasDistance) ...[
-                              const Divider(color: AppColors.border),
-
-                              _numberField(
-                                'Vzdálenost',
-                                '5',
-                                'km',
-                                _distance,
-                                optional: true,
-                              ),
-
-                              const Divider(color: AppColors.border),
-
-                              Row(
-                                children: [
-                                  const Expanded(child: Text('Průměrné tempo')),
-                                  Text(
-                                    Activity.formatAveragePace(
-                                      _minutes ?? 0,
-                                      _distanceKm != null &&
-                                              _distanceKm!.isFinite
-                                          ? _distanceKm
-                                          : null,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-
-                            const Divider(color: AppColors.border),
-
-                            Row(
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Vydaná energie',
-                                    style: TextStyle(
-                                      color: AppColors.darkGreen,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  kcal == null
-                                      ? '— kcal'
-                                      : '${kcal.toStringAsFixed(0)} kcal',
-                                  style: const TextStyle(
-                                    color: AppColors.green,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
+                    ),
+                    IconButton(
+                      tooltip: 'Změnit aktivitu',
+                      icon: const Icon(
+                        Icons.close,
+                        color: AppColors.green,
                       ),
-
-                      const SizedBox(height: 16),
-
-                      Text(
-                        _profile == null
-                            ? 'Orientační odhad podle výchozích údajů.'
-                            : 'Orientační odhad podle údajů z profilu.',
-                        style: const TextStyle(
-                          color: AppColors.hint,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
+                      onPressed: _saving
+                          ? null
+                          : () {
+                              setState(() {
+                                _selected = null;
+                                _search.clear();
+                                _duration.clear();
+                                _distance.clear();
+                                _saveError = null;
+                                _submitted = false;
+                              });
+                            },
+                    ),
                   ],
                 ),
               ),
-            ),
-          ),
-
-          SaveEntryButton(
-            onPressed: _saveActivity,
-            loading: _saving,
-            errorMessage: _saveError,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabs() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.lightGreen,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
+              const SizedBox(height: AppSpacing.sectionGap),
+              const Text(
+                'Aktivita · podrobnosti',
+                style: AppTextStyles.sectionTitle,
               ),
-              child: const Center(
-                child: Text(
-                  'Ze seznamu',
-                  style: TextStyle(
-                    color: AppColors.green,
-                    fontWeight: FontWeight.w500,
-                  ),
+              const SizedBox(height: AppSpacing.itemGap),
+              AppCard(
+                child: Column(
+                  children: [
+                    AppLabeledInputRow(
+                      label: 'Doba trvání',
+                      hintText: '30',
+                      unit: 'min',
+                      controller: _duration,
+                      enabled: !_saving,
+                      integerOnly: true,
+                      onChanged: (_) => setState(() {}),
+                      validator: (value) =>
+                          _validateNumber(value, integer: true),
+                    ),
+                    if (_selected!.hasDistance) ...[
+                      const Divider(color: AppColors.border, height: 20),
+                      AppLabeledInputRow(
+                        label: 'Vzdálenost',
+                        subtitle: 'Nepovinné',
+                        hintText: '5',
+                        unit: 'km',
+                        controller: _distance,
+                        enabled: !_saving,
+                        onChanged: (_) => setState(() {}),
+                        validator: (value) =>
+                            _validateNumber(value, optional: true),
+                      ),
+                      const Divider(color: AppColors.border, height: 20),
+                      AppKeyValueRow(
+                        label: 'Průměrné tempo',
+                        value: Activity.formatAveragePace(
+                          _minutes ?? 0,
+                          _distanceKm != null && _distanceKm!.isFinite
+                              ? _distanceKm
+                              : null,
+                        ),
+                      ),
+                    ],
+                    const Divider(color: AppColors.border, height: 20),
+                    AppKeyValueRow(
+                      label: 'Vydaná energie',
+                      value: kcal == null
+                          ? '— kcal'
+                          : '${kcal.toStringAsFixed(0)} kcal',
+                      labelStyle: const TextStyle(
+                        color: AppColors.darkGreen,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      valueStyle: const TextStyle(
+                        color: AppColors.green,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: InkWell(
-              onTap: _saving ? null : widget.onCustomActivity,
-              child: const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(
-                  child: Text(
-                    'Vlastní aktivita',
-                    style: TextStyle(color: AppColors.muted),
-                  ),
+              const SizedBox(height: AppSpacing.sectionGap),
+              Text(
+                _profile == null
+                    ? 'Orientační odhad podle výchozích údajů.'
+                    : 'Orientační odhad podle údajů z profilu.',
+                style: const TextStyle(
+                  color: AppColors.hint,
+                  fontSize: 13,
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          ],
+        ),
+      ),
+      footer: SaveEntryButton(
+        onPressed: _saveActivity,
+        loading: _saving,
+        errorMessage: _saveError,
       ),
     );
   }
 
   Widget _buildActivityList() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
+      borderRadius: AppRadii.segmentedTrack,
       child: Column(
         children: [
           for (final activity in _filteredActivities)
@@ -492,97 +418,6 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _numberField(
-    String label,
-    String hint,
-    String unit,
-    TextEditingController controller, {
-    bool optional = false,
-    bool integer = false,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: AppColors.darkGreen,
-                ),
-              ),
-              if (optional)
-                const Text(
-                  'Nepovinné',
-                  style: TextStyle(fontSize: 11, color: AppColors.hint),
-                ),
-            ],
-          ),
-        ),
-        SizedBox(
-          width: 132,
-          child: TextFormField(
-            cursorColor: AppColors.green,
-            controller: controller,
-            enabled: !_saving,
-            onChanged: (value) {
-              setState(() {});
-            },
-            keyboardType: TextInputType.numberWithOptions(decimal: !integer),
-            textAlign: TextAlign.right,
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                color: AppColors.hint,
-                fontStyle: FontStyle.italic,
-              ),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(left: 6, right: 10),
-                child: Text(
-                  unit,
-                  style: const TextStyle(
-                    color: Color(0xFF858B80),
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 0,
-                minHeight: 0,
-              ),
-              isDense: true,
-              border: _border(AppColors.border),
-              enabledBorder: _border(AppColors.border),
-              focusedBorder: _border(AppColors.green),
-              errorStyle: const TextStyle(fontSize: 10),
-            ),
-            validator: (value) {
-              final text = value?.trim() ?? '';
-
-              if (text.isEmpty) {
-                return optional ? null : 'Povinný údaj';
-              }
-
-              final number = double.tryParse(text.replaceAll(',', '.'));
-
-              if (number == null || !number.isFinite || number <= 0) {
-                return 'Neplatná hodnota';
-              }
-
-              if (integer && int.tryParse(text) == null) {
-                return 'Celé minuty';
-              }
-
-              return null;
-            },
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,6 +1,6 @@
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
-import 'package:calculate/screens/detail_jidla_screen.dart';
+import 'package:calculate/screens/food_detail_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,14 +60,14 @@ void main() {
     unit: 'g',
   );
 
-  testWidgets('DetailJidlaScreen renders Figma elements and recalculates live',
+  testWidgets('FoodDetailScreen renders Figma elements and recalculates live',
       (tester) async {
     final fakeService = _FakeDiaryEntryService();
     final testDate = DateTime(2026, 11, 1);
 
     await tester.pumpWidget(
       MaterialApp(
-        home: DetailJidlaScreen(
+        home: FoodDetailScreen(
           food: milk,
           selectedDate: testDate,
           createdAt: testDate,
@@ -78,7 +78,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Detail jídla'), findsOneWidget);
+    expect(find.text('Zápis jídla'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.text('1. lis 2026'), findsOneWidget);
     expect(find.text('Polotučné mléko'), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
   testWidgets('Fluid intake toggle hides when food unit is g', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: DetailJidlaScreen(food: chicken),
+        home: FoodDetailScreen(food: chicken),
       ),
     );
 
@@ -152,7 +152,7 @@ void main() {
     final fakeService = _FakeDiaryEntryService();
     await tester.pumpWidget(
       MaterialApp(
-        home: DetailJidlaScreen(
+        home: FoodDetailScreen(
           food: chicken,
           diaryEntryService: fakeService,
         ),
@@ -176,7 +176,7 @@ void main() {
     final fakeService = _FakeDiaryEntryService();
     await tester.pumpWidget(
       MaterialApp(
-        home: DetailJidlaScreen(
+        home: FoodDetailScreen(
           food: chicken,
           diaryEntryService: fakeService,
         ),
@@ -212,7 +212,7 @@ void main() {
     final fakeService = _FakeDiaryEntryService();
     await tester.pumpWidget(
       MaterialApp(
-        home: DetailJidlaScreen(
+        home: FoodDetailScreen(
           food: milk,
           diaryEntryService: fakeService,
         ),

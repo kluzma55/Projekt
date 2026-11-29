@@ -103,7 +103,14 @@ class AppScreenHeader extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   if (showDates)
-                    _datePill(_formatDate(cre))
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: _datePill(_formatDate(cre)),
+                      ),
+                    )
                   else
                     // Keep identical row height when date pill is hidden.
                     ExcludeSemantics(

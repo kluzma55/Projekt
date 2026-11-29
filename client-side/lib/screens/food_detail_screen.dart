@@ -1,32 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../models/tables/diary_entry.dart';
 import '../models/in_memory/food_search_result.dart';
+import '../models/tables/diary_entry.dart';
 import '../services/diary_entry_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
+import '../widgets/app_tokens.dart';
+import '../widgets/primitives/app_bottom_sheet.dart';
+import '../widgets/primitives/app_card.dart';
+import '../widgets/primitives/app_controls.dart';
+import '../widgets/primitives/app_form_scaffold.dart';
+import '../widgets/primitives/app_text_field.dart';
 import '../widgets/save_entry_button.dart';
-
-/// Allows up to 5 integer digits and at most one decimal dot `.`.
-class _DecimalNumberInputFormatter extends TextInputFormatter {
-  static final _validPattern = RegExp(r'^\d{0,5}(\.\d*)?$');
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    if (_validPattern.hasMatch(newValue.text)) {
-      return newValue;
-    }
-    return oldValue;
-  }
-}
 
 /// Screen for viewing food details, adjusting amount/meal type,
 /// and logging the entry into the food diary.
-class DetailJidlaScreen extends StatefulWidget {
+class FoodDetailScreen extends StatefulWidget {
   final FoodSearchResult food;
   final DateTime? selectedDate;
   final DateTime? createdAt;
@@ -34,7 +23,7 @@ class DetailJidlaScreen extends StatefulWidget {
   final double initialAmount;
   final DiaryEntryService? diaryEntryService;
 
-  const DetailJidlaScreen({
+  const FoodDetailScreen({
     super.key,
     required this.food,
     this.selectedDate,
@@ -45,10 +34,10 @@ class DetailJidlaScreen extends StatefulWidget {
   });
 
   @override
-  State<DetailJidlaScreen> createState() => _DetailJidlaScreenState();
+  State<FoodDetailScreen> createState() => _FoodDetailScreenState();
 }
 
-class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
+class _FoodDetailScreenState extends State<FoodDetailScreen> {
   late final TextEditingController _amountController;
   late final FocusNode _amountFocusNode;
   late bool _isFluidIntake;
@@ -117,73 +106,52 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
   }
 
   Future<void> _pickMealType() async {
-    final chosen = await showModalBottomSheet<String>(
+    FocusManager.instance.primaryFocus?.unfocus();
+    final chosen = await showAppBottomSheet<String>(
       context: context,
-      isScrollControlled: true,
       backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (sheetContext) {
-        return SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Text(
-                      'Zařadit do jídla',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                    const Spacer(),
-                    InkWell(
-                      onTap: () => Navigator.pop(sheetContext),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: const BoxDecoration(
-                          color: AppColors.foodCardBg,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close,
-                          size: 18,
-                          color: AppColors.darkGreen,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                for (int i = 0; i < DiaryEntry.allowedMealTypes.length; i++) ...[
-                  if (i > 0 &&
-                      DiaryEntry.allowedMealTypes[i] != _mealType &&
-                      DiaryEntry.allowedMealTypes[i - 1] != _mealType)
-                    const Divider(height: 1, color: AppColors.border),
-                  _mealOptionTile(
-                    sheetContext,
-                    DiaryEntry.allowedMealTypes[i],
-                  ),
-                ],
-              ],
+        return AppBottomSheet(
+          showHandle: true,
+          title: 'Zařadit do jídla',
+          titleSpacing: AppSpacing.itemGap,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageHorizontal,
+            10,
+            AppSpacing.pageHorizontal,
+            AppSpacing.pageVertical,
+          ),
+          trailing: InkWell(
+            onTap: () => Navigator.pop(sheetContext),
+            borderRadius: BorderRadius.circular(18),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: AppColors.foodCardBg,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.close,
+                size: 18,
+                color: AppColors.darkGreen,
+              ),
             ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int i = 0; i < DiaryEntry.allowedMealTypes.length; i++) ...[
+                if (i > 0 &&
+                    DiaryEntry.allowedMealTypes[i] != _mealType &&
+                    DiaryEntry.allowedMealTypes[i - 1] != _mealType)
+                  const Divider(height: 1, color: AppColors.border),
+                _mealOptionTile(
+                  sheetContext,
+                  DiaryEntry.allowedMealTypes[i],
+                ),
+              ],
+            ],
           ),
         );
       },
@@ -200,25 +168,26 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
     final isSelected = meal == _mealType;
     return InkWell(
       onTap: () => Navigator.pop(sheetContext, meal),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadii.button),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.lightGreen : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadii.button),
         ),
         child: Row(
           children: [
-            Text(
-              meal,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                color: AppColors.darkGreen,
+            Expanded(
+              child: Text(
+                meal,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  color: AppColors.darkGreen,
+                ),
               ),
             ),
-            const Spacer(),
             if (isSelected)
               const Icon(Icons.check, size: 20, color: AppColors.green),
           ],
@@ -308,64 +277,55 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
+    return AppFormScaffold(
+      header: AppScreenHeader(
+        title: 'Zápis jídla',
+        createdAt: widget.createdAt,
+        onBack: () =>
+            Navigator.of(context).popUntil((route) => route.isFirst),
+      ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppScreenHeader(
-            title: 'Detail jídla',
-            createdAt: widget.createdAt,
-            onBack: () =>
-                Navigator.of(context).popUntil((route) => route.isFirst),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildFoodCard(),
-                  const SizedBox(height: 16),
-                  _buildAmountField(),
-                  if (_isLiquid) ...[
-                    const SizedBox(height: 14),
-                    _buildFluidIntakeToggle(),
-                  ],
-                  const SizedBox(height: 12),
-                  _buildMealTypeSelector(),
-                  const SizedBox(height: 14),
-                  _buildNutritionCard(),
-                ],
-              ),
+          _buildFoodCard(),
+          const SizedBox(height: AppSpacing.sectionGap),
+          _buildAmountField(),
+          if (_isLiquid) ...[
+            const SizedBox(height: 14),
+            AppCheckTile(
+              label: 'Započítat do tekutin',
+              checked: _isFluidIntake,
+              enabled: !_saving,
+              onTap: () => setState(() => _isFluidIntake = !_isFluidIntake),
             ),
+          ],
+          const SizedBox(height: AppSpacing.itemGap),
+          AppSelectorRow(
+            label: 'Zařadit do: ',
+            value: _mealType,
+            enabled: !_saving,
+            onTap: _pickMealType,
           ),
-          SaveEntryButton(
-            onPressed: _save,
-            loading: _saving,
-            errorMessage: _error,
-          ),
+          const SizedBox(height: 14),
+          _buildNutritionCard(),
         ],
+      ),
+      footer: SaveEntryButton(
+        onPressed: _save,
+        loading: _saving,
+        errorMessage: _error,
       ),
     );
   }
 
   Widget _buildFoodCard() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: AppColors.foodCardBg,
-        borderRadius: BorderRadius.circular(20),
-      ),
+    return AppTintedBanner(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             widget.food.name,
-            style: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.bold,
-              color: AppColors.darkGreen,
-            ),
+            style: AppTextStyles.cardTitle,
           ),
           const SizedBox(height: 4),
           RichText(
@@ -400,16 +360,9 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Množství',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: AppColors.darkGreen,
-          ),
-        ),
+        const Text('Množství', style: AppTextStyles.fieldLabel),
         const SizedBox(height: 6),
-        TextField(
+        AppTextField(
           controller: _amountController,
           focusNode: _amountFocusNode,
           enabled: !_saving,
@@ -417,48 +370,9 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
             decimal: true,
             signed: false,
           ),
-          inputFormatters: [_DecimalNumberInputFormatter()],
+          inputFormatters: [DecimalNumberInputFormatter()],
           textInputAction: TextInputAction.done,
-          style: const TextStyle(
-            fontSize: 16,
-            color: AppColors.darkGreen,
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: AppColors.white,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-            suffixIcon: Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Text(
-                widget.food.unit,
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: AppColors.darkGreen,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-            suffixIconConstraints: const BoxConstraints(
-              minWidth: 0,
-              minHeight: 0,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: AppColors.border, width: 1),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: AppColors.border, width: 1),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: AppColors.green, width: 1.5),
-            ),
-          ),
+          suffixText: widget.food.unit,
         ),
         if (_inlineAmountWarning != null) ...[
           const SizedBox(height: 6),
@@ -477,128 +391,26 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
     );
   }
 
-  Widget _buildFluidIntakeToggle() {
-    return InkWell(
-      onTap: _saving
-          ? null
-          : () => setState(() => _isFluidIntake = !_isFluidIntake),
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.lightGreen,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: _isFluidIntake ? AppColors.green : AppColors.white,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(
-                  color: _isFluidIntake ? AppColors.green : AppColors.border,
-                ),
-              ),
-              child: _isFluidIntake
-                  ? const Icon(Icons.check, size: 17, color: AppColors.white)
-                  : null,
-            ),
-            const SizedBox(width: 12),
-            const Text(
-              'Započítat do tekutin',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.darkGreen,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMealTypeSelector() {
-    return InkWell(
-      onTap: _saving ? null : _pickMealType,
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            const Text(
-              'Zařadit do: ',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.darkGreen,
-              ),
-            ),
-            Expanded(
-              child: Text(
-                _mealType,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.darkGreen,
-                ),
-              ),
-            ),
-            Container(
-              width: 1,
-              height: 20,
-              color: AppColors.border,
-            ),
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.keyboard_arrow_down,
-              color: AppColors.green,
-              size: 22,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildNutritionCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
-      ),
+    return AppCard(
       child: Column(
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              const Text(
-                'Energie',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkGreen,
+              const Expanded(
+                child: Text(
+                  'Energie',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.cardTitle,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: AppSpacing.smallGap),
               Text(
                 _formatNumber(_nutrition['kcal'], decimals: 0),
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.darkGreen,
-                ),
+                style: AppTextStyles.cardTitle,
               ),
               const Text(
                 ' kcal',
@@ -657,30 +469,31 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
           const SizedBox(height: 14),
           InkWell(
             onTap: () => setState(() => _showDetails = !_showDetails),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadii.banner),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
                 color: AppColors.lightGreen,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(AppRadii.banner),
               ),
               child: Row(
                 children: [
-                  Text(
-                    _showDetails ? 'Skrýt podrobnosti' : 'Zobrazit podrobnosti',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.darkGreen,
+                  Expanded(
+                    child: Text(
+                      _showDetails ? 'Skrýt podrobnosti' : 'Zobrazit podrobnosti',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.darkGreen,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   Container(
                     width: 1,
                     height: 18,
                     color: AppColors.border,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.smallGap),
                   Icon(
                     _showDetails
                         ? Icons.keyboard_arrow_up
@@ -730,30 +543,10 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
   }) {
     final text =
         value == null ? '- g' : '${_formatNumber(value, decimals: decimals)} g';
-    return Padding(
-      padding: EdgeInsets.only(left: indented ? 14 : 0, top: 2, bottom: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: indented ? 14 : 15,
-                color: indented ? AppColors.muted : AppColors.darkGreen,
-                fontWeight: indented ? FontWeight.w400 : FontWeight.w500,
-              ),
-            ),
-          ),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: indented ? 14 : 15,
-              color: AppColors.darkGreen,
-              fontWeight: indented ? FontWeight.w400 : FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
+    return AppKeyValueRow(
+      label: label,
+      value: text,
+      indented: indented,
     );
   }
 }

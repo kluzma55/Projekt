@@ -88,6 +88,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Finder presetButtonFinder(int ml) => find.descendant(
+        of: find.byKey(ValueKey('water_preset_$ml')),
+        matching: find.byType(OutlinedButton),
+      );
+
+  Finder customTextFieldFinder() => find.descendant(
+        of: find.byKey(const ValueKey('water_custom_amount_field')),
+        matching: find.byType(TextField),
+      );
+
   testWidgets(
       'Pitný režim popup shows pure-water-only layout without old labels or Ostatní redirect',
       (WidgetTester tester) async {
@@ -106,9 +116,13 @@ void main() {
     expect(find.text('250 ml'), findsOneWidget);
     expect(find.text('500 ml'), findsOneWidget);
 
-    final textField = tester.widget<TextField>(
-      find.byKey(const ValueKey('water_custom_amount_field')),
-    );
+    final size100 = tester.getSize(presetButtonFinder(100));
+    final size250 = tester.getSize(presetButtonFinder(250));
+    final size500 = tester.getSize(presetButtonFinder(500));
+    expect(size250, size100);
+    expect(size500, size100);
+
+    final textField = tester.widget<TextField>(customTextFieldFinder());
     expect(textField.decoration?.hintText, 'vlastní množství | 350 ml');
 
     expect(find.byKey(const ValueKey('water_add_button')), findsOneWidget);
@@ -133,7 +147,7 @@ void main() {
     expect(find.text('Přidat tekutiny'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
-    final btn250 = tester.widget<OutlinedButton>(preset250Finder);
+    final btn250 = tester.widget<OutlinedButton>(presetButtonFinder(250));
     expect(btn250.style?.backgroundColor?.resolve({}), AppColors.softBlue);
     expect(btn250.style?.side?.resolve({})?.color, AppColors.waterBlue);
 
@@ -141,8 +155,8 @@ void main() {
     await tester.tap(preset500Finder);
     await tester.pumpAndSettle();
 
-    final btn250After = tester.widget<OutlinedButton>(preset250Finder);
-    final btn500After = tester.widget<OutlinedButton>(preset500Finder);
+    final btn250After = tester.widget<OutlinedButton>(presetButtonFinder(250));
+    final btn500After = tester.widget<OutlinedButton>(presetButtonFinder(500));
     expect(btn250After.style?.backgroundColor?.resolve({}), AppColors.white);
     expect(btn250After.style?.side?.resolve({})?.color, AppColors.border);
     expect(btn500After.style?.backgroundColor?.resolve({}), AppColors.softBlue);
@@ -228,13 +242,11 @@ void main() {
     await tester.tap(customFieldFinder);
     await tester.pumpAndSettle();
 
-    final btn250 = tester.widget<OutlinedButton>(
-      find.byKey(const ValueKey('water_preset_250')),
-    );
+    final btn250 = tester.widget<OutlinedButton>(presetButtonFinder(250));
     expect(btn250.style?.backgroundColor?.resolve({}), AppColors.white);
     expect(btn250.style?.side?.resolve({})?.color, AppColors.border);
 
-    final focusedField = tester.widget<TextField>(customFieldFinder);
+    final focusedField = tester.widget<TextField>(customTextFieldFinder());
     expect(
       focusedField.decoration?.focusedBorder?.borderSide.color,
       AppColors.waterBlue,
@@ -251,12 +263,18 @@ void main() {
     // Non-digit characters are stripped by digitsOnly formatter.
     await tester.enterText(customFieldFinder, '-12a.5');
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(customFieldFinder).controller?.text, '125');
+    expect(
+      tester.widget<TextField>(customTextFieldFinder()).controller?.text,
+      '125',
+    );
 
     // Leading zeros are stripped/blocked as the user types (0 -> '', 05455 -> '5455', 50 -> '50').
     await tester.enterText(customFieldFinder, '0');
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(customFieldFinder).controller?.text, '');
+    expect(
+      tester.widget<TextField>(customTextFieldFinder()).controller?.text,
+      '',
+    );
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Vyberte nebo zadejte množství v ml'), findsOneWidget);
@@ -266,13 +284,16 @@ void main() {
     await tester.enterText(customFieldFinder, '05455');
     await tester.pumpAndSettle();
     expect(
-      tester.widget<TextField>(customFieldFinder).controller?.text,
+      tester.widget<TextField>(customTextFieldFinder()).controller?.text,
       '5455',
     );
 
     await tester.enterText(customFieldFinder, '50');
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(customFieldFinder).controller?.text, '50');
+    expect(
+      tester.widget<TextField>(customTextFieldFinder()).controller?.text,
+      '50',
+    );
 
     // Enter 350 and tap +.
     await tester.enterText(customFieldFinder, '350');
@@ -355,7 +376,7 @@ void main() {
     await tester.enterText(customFieldFinder, '9999999999');
     await tester.pumpAndSettle();
     expect(
-      tester.widget<TextField>(customFieldFinder).controller?.text,
+      tester.widget<TextField>(customTextFieldFinder()).controller?.text,
       '99999',
     );
 
@@ -465,5 +486,102 @@ void main() {
     );
     expect(zeroAll.waterProgress, 0.0);
     expect(zeroAll.otherProgress, 0.0);
+  });
+
+  testWidgets(
+      'Summary card aligns ring and legend symmetrically using AppEqualRow on both pages',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+    await tester.pumpWidget(createTestApp());
+    await tester.pumpAndSettle();
+
+    final cardFinder = find.ancestor(
+      of: find.byType(PageView),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is Container &&
+            w.decoration is BoxDecoration &&
+            (w.decoration! as BoxDecoration).color == AppColors.lightGreen,
+      ),
+    );
+    final cardRect = tester.getRect(cardFinder.first);
+    final ringRect = tester.getRect(find.byType(IntakeRingsWidget));
+
+    final kcalTextFinder = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().contains('/ 1950 kcal'),
+    );
+    final kcalColumnRect = tester.getRect(
+      find
+          .ancestor(of: kcalTextFinder, matching: find.byType(Column))
+          .first,
+    );
+
+    final leftGap = ringRect.left - cardRect.left;
+    final middleGap = kcalColumnRect.left - ringRect.right;
+    final rightGap = cardRect.right - kcalColumnRect.right;
+    expect(leftGap, closeTo(18.0, 1.0));
+    expect(middleGap, greaterThan(18.0));
+    expect(rightGap, greaterThanOrEqualTo(18.0));
+
+    // Swipe to Expenditure card and ensure clean layout + balanced column split.
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+
+    final expCardRect = tester.getRect(cardFinder.first);
+    final expRingRect = tester.getRect(find.byType(ExpenditureRingWidget));
+    final expColumnRect = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Celkový výdej'),
+            matching: find.byType(Column),
+          )
+          .first,
+    );
+
+    expect(expRingRect.left - expCardRect.left, closeTo(18.0, 1.0));
+    expect(expColumnRect.left - expRingRect.right, greaterThan(18.0));
+    expect(expCardRect.right - expColumnRect.right, greaterThanOrEqualTo(18.0));
+
+    // Bottom expenditure columns center their labels and calorie totals.
+    final basalDotRect = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Bazální metabolismus'),
+            matching: find.byType(Row),
+          )
+          .first,
+    );
+    final basalValueRect = tester.getRect(find.text('0 kcal').at(1));
+    expect(basalValueRect.center.dx, closeTo(basalDotRect.center.dx, 1.0));
+
+    final actDotRect = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Aktivity'),
+            matching: find.byType(Row),
+          )
+          .first,
+    );
+    final actValueRect = tester.getRect(find.text('0 kcal').at(2));
+    expect(actValueRect.center.dx, closeTo(actDotRect.center.dx, 1.0));
+  });
+
+  testWidgets('Pitný režim bottom sheet opens number keyboard on tap and unfocuses when tapped outside',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+    await tester.pumpWidget(createTestApp());
+    await tester.pumpAndSettle();
+    await openDrinkPopup(tester);
+
+    final field = tester.widget<TextField>(customTextFieldFinder());
+    expect(field.keyboardType, TextInputType.number);
+
+    await tester.tap(customTextFieldFinder());
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isTrue);
+
+    await tester.tap(find.text('Přidat tekutiny'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isFalse);
   });
 }

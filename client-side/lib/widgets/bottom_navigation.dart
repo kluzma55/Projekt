@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
+import 'app_colors.dart';
 
 class AppBottomNavigation extends StatelessWidget {
   final int selectedIndex;
@@ -11,10 +12,10 @@ class AppBottomNavigation extends StatelessWidget {
     this.onTap,
   });
 
-  static const background = Color(0xFFF6F7EF);
-  static const green = Color(0xFF35634B);
-  static const lightGreen = Color(0xFFE7EEDB);
-  static const borderColor = Color(0xFFD5DACF);
+  static const background = AppColors.background;
+  static const green = AppColors.green;
+  static const lightGreen = AppColors.lightGreen;
+  static const borderColor = AppColors.border;
 
   @override
   Widget build(BuildContext context) {

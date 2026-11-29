@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import 'database/food_database.dart';
 import 'database/user_database.dart';
 import 'screens/today_screen.dart';
+import 'widgets/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,9 +17,10 @@ Future<void> main() async {
   await _seedTestFoods();
 
   runApp(
-    const MaterialApp(
+    MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: TodayScreen(),
+      theme: AppTheme.light(),
+      home: const TodayScreen(),
     ),
   );
 }

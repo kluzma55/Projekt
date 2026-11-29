@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../app_colors.dart';
+import '../app_tokens.dart';
+
+/// Allows up to [maxIntegerDigits] integer digits and optionally one decimal dot `.`.
+class DecimalNumberInputFormatter extends TextInputFormatter {
+  final RegExp _pattern;
+
+  DecimalNumberInputFormatter({int maxIntegerDigits = 5})
+      : _pattern = RegExp('^\\d{0,$maxIntegerDigits}(\\.\\d*)?\$');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (_pattern.hasMatch(newValue.text)) {
+      return newValue;
+    }
+    return oldValue;
+  }
+}
+
+/// Configurable rounded input field matching the Detail jídla pill style.
+///
+/// Renders a [TextFormField] so it works both standalone and inside a [Form].
+class AppTextField extends StatelessWidget {
+  final Key? fieldKey;
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final bool enabled;
+  final String? hintText;
+  final TextStyle? hintStyle;
+  final String? suffixText;
+  final TextStyle? suffixStyle;
+  final Widget? prefixIcon;
+  final Widget? suffixIcon;
+  final String? errorText;
+  final TextInputType keyboardType;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final TextAlign textAlign;
+  final List<TextInputFormatter>? inputFormatters;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onTap;
+  final TapRegionCallback? onTapOutside;
+  final ValueChanged<String>? onFieldSubmitted;
+  final Color fillColor;
+  final Color borderColor;
+  final Color focusedBorderColor;
+  final double borderRadius;
+  final double borderWidth;
+  final double focusedBorderWidth;
+  final EdgeInsetsGeometry contentPadding;
+  final TextStyle? style;
+  final TextStyle? errorStyle;
+
+  const AppTextField({
+    super.key,
+    this.fieldKey,
+    this.controller,
+    this.focusNode,
+    this.enabled = true,
+    this.hintText,
+    this.hintStyle,
+    this.suffixText,
+    this.suffixStyle,
+    this.prefixIcon,
+    this.suffixIcon,
+    this.errorText,
+    this.keyboardType = TextInputType.text,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.textAlign = TextAlign.start,
+    this.inputFormatters,
+    this.validator,
+    this.onChanged,
+    this.onTap,
+    this.onTapOutside,
+    this.onFieldSubmitted,
+    this.fillColor = AppColors.white,
+    this.borderColor = AppColors.border,
+    this.focusedBorderColor = AppColors.green,
+    this.borderRadius = AppRadii.pill,
+    this.borderWidth = 1.0,
+    this.focusedBorderWidth = 1.5,
+    this.contentPadding = const EdgeInsets.symmetric(
+      horizontal: AppSpacing.inputHorizontal,
+      vertical: AppSpacing.inputVertical,
+    ),
+    this.style,
+    this.errorStyle,
+  });
+
+  OutlineInputBorder _outline(Color color, double width) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(borderRadius),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveSuffixIcon = suffixIcon ??
+        (suffixText != null
+            ? Padding(
+                padding: const EdgeInsets.only(left: 6, right: 16),
+                child: Text(
+                  suffixText!,
+                  style: suffixStyle ??
+                      const TextStyle(
+                        fontSize: 16,
+                        color: AppColors.darkGreen,
+                        fontWeight: FontWeight.w500,
+                      ),
+                ),
+              )
+            : null);
+
+    return TextFormField(
+      key: fieldKey,
+      controller: controller,
+      focusNode: focusNode,
+      enabled: enabled,
+      cursorColor: focusedBorderColor,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      textCapitalization: textCapitalization,
+      textAlign: textAlign,
+      inputFormatters: inputFormatters,
+      validator: validator,
+      onChanged: onChanged,
+      onTap: onTap,
+      onTapOutside: onTapOutside,
+      onFieldSubmitted: onFieldSubmitted,
+      style: style ?? AppTextStyles.body,
+      decoration: InputDecoration(
+        isDense: true,
+        constraints: const BoxConstraints(minHeight: 48),
+        filled: true,
+        fillColor: fillColor,
+        hintText: hintText,
+        hintStyle: hintStyle ?? AppTextStyles.hint,
+        prefixIcon: prefixIcon,
+        suffixIcon: effectiveSuffixIcon,
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 0,
+          minHeight: 0,
+        ),
+        errorText: errorText,
+        errorStyle: errorStyle,
+        contentPadding: contentPadding,
+        border: _outline(borderColor, borderWidth),
+        enabledBorder: _outline(borderColor, borderWidth),
+        focusedBorder: _outline(focusedBorderColor, focusedBorderWidth),
+        errorBorder: _outline(Theme.of(context).colorScheme.error, borderWidth),
+        focusedErrorBorder:
+            _outline(focusedBorderColor, focusedBorderWidth),
+      ),
+    );
+  }
+}

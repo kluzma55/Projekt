@@ -132,7 +132,7 @@ void main() {
     await tester.tap(find.text('Grilovaná kuřecí prsa'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Detail jídla'), findsOneWidget);
+    expect(find.text('Zápis jídla'), findsOneWidget);
     expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
     expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
 
