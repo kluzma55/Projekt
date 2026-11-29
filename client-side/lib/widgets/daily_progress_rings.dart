@@ -1,0 +1,250 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+/// Dvojitý soustředný kruh pro denní příjem (kalorie + tekutiny)
+class IntakeRingsWidget extends StatelessWidget {
+  final double eatenKcal;
+  final double goalKcal;
+  final double waterLiters;
+  final double otherDrinksLiters;
+  final double goalLiters;
+
+  const IntakeRingsWidget({
+    super.key,
+    required this.eatenKcal,
+    required this.goalKcal,
+    required this.waterLiters,
+    required this.otherDrinksLiters,
+    required this.goalLiters,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final remainingKcal = (goalKcal - eatenKcal).clamp(0, goalKcal).round();
+
+    return SizedBox(
+      width: 132,
+      height: 132,
+      child: CustomPaint(
+        painter: _IntakeRingsPainter(
+          kcalProgress: goalKcal > 0 ? (eatenKcal / goalKcal).clamp(0.0, 1.0) : 0,
+          waterProgress: goalLiters > 0 ? (waterLiters / goalLiters).clamp(0.0, 1.0) : 0,
+          otherProgress: goalLiters > 0 ? (otherDrinksLiters / goalLiters).clamp(0.0, 1.0) : 0,
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$remainingKcal',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1F2B24),
+                  height: 1.1,
+                ),
+              ),
+              const Text(
+                'kcal zbývá',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Color(0xFF5A665E),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IntakeRingsPainter extends CustomPainter {
+  final double kcalProgress;
+  final double waterProgress;
+  final double otherProgress;
+
+  _IntakeRingsPainter({
+    required this.kcalProgress,
+    required this.waterProgress,
+    required this.otherProgress,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    const startAngle = -math.pi / 2;
+
+    // 1. Vnější kruh (Kalorie)
+    const outerStroke = 8.5;
+    final outerRadius = (size.width - outerStroke) / 2;
+    final outerRect = Rect.fromCircle(center: center, radius: outerRadius);
+
+    final trackPaint = Paint()
+      ..color = const Color(0xFFD9DFD2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = outerStroke
+      ..strokeCap = StrokeCap.round;
+
+    final kcalPaint = Paint()
+      ..color = const Color(0xFF35634B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = outerStroke
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, outerRadius, trackPaint);
+    if (kcalProgress > 0) {
+      canvas.drawArc(outerRect, startAngle, 2 * math.pi * kcalProgress, false, kcalPaint);
+    }
+
+    // 2. Vnitřní kruh (Tekutiny: voda + ostatní)
+    const innerStroke = 7.5;
+    final innerRadius = outerRadius - 14;
+    final innerRect = Rect.fromCircle(center: center, radius: innerRadius);
+
+    final innerTrackPaint = Paint()
+      ..color = const Color(0xFFD9DFD2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = innerStroke
+      ..strokeCap = StrokeCap.round;
+
+    final waterPaint = Paint()
+      ..color = const Color(0xFF4B90D6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = innerStroke
+      ..strokeCap = StrokeCap.butt;
+
+    final otherPaint = Paint()
+      ..color = const Color(0xFF7EC2F3)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = innerStroke
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawCircle(center, innerRadius, innerTrackPaint);
+
+    final waterSweep = 2 * math.pi * waterProgress;
+    final totalAllowed = (1.0 - waterProgress).clamp(0.0, 1.0);
+    final otherSweep = 2 * math.pi * otherProgress.clamp(0.0, totalAllowed);
+
+    if (waterSweep > 0) {
+      canvas.drawArc(innerRect, startAngle, waterSweep, false, waterPaint);
+    }
+    if (otherSweep > 0) {
+      canvas.drawArc(innerRect, startAngle + waterSweep, otherSweep, false, otherPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _IntakeRingsPainter oldDelegate) =>
+      oldDelegate.kcalProgress != kcalProgress ||
+      oldDelegate.waterProgress != waterProgress ||
+      oldDelegate.otherProgress != otherProgress;
+}
+
+/// Dvoubarevný kruh pro denní výdej (bazální metabolismus + aktivity)
+class ExpenditureRingWidget extends StatelessWidget {
+  final double basalKcal;
+  final double activityKcal;
+  final double goalKcal;
+
+  const ExpenditureRingWidget({
+    super.key,
+    required this.basalKcal,
+    required this.activityKcal,
+    required this.goalKcal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final totalOut = basalKcal + activityKcal;
+    final remainingKcal = (goalKcal - totalOut).clamp(0, goalKcal).round();
+
+    return SizedBox(
+      width: 132,
+      height: 132,
+      child: CustomPaint(
+        painter: _ExpenditureRingPainter(
+          basalProgress: goalKcal > 0 ? (basalKcal / goalKcal).clamp(0.0, 1.0) : 0,
+          activityProgress: goalKcal > 0 ? (activityKcal / goalKcal).clamp(0.0, 1.0) : 0,
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$remainingKcal',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1F2B24),
+                  height: 1.1,
+                ),
+              ),
+              const Text(
+                'kcal zbývá',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Color(0xFF5A665E),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpenditureRingPainter extends CustomPainter {
+  final double basalProgress;
+  final double activityProgress;
+
+  _ExpenditureRingPainter({
+    required this.basalProgress,
+    required this.activityProgress,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    const stroke = 9.5;
+    final radius = (size.width - stroke) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const startAngle = -math.pi / 2;
+
+    final trackPaint = Paint()
+      ..color = const Color(0xFFD9DFD2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+
+    final basalPaint = Paint()
+      ..color = const Color(0xFFB78B3A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    final activityPaint = Paint()
+      ..color = const Color(0xFFA8474F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.drawCircle(center, radius, trackPaint);
+
+    final basalSweep = 2 * math.pi * basalProgress;
+    final remainingFraction = (1.0 - basalProgress).clamp(0.0, 1.0);
+    final activitySweep = 2 * math.pi * activityProgress.clamp(0.0, remainingFraction);
+
+    if (basalSweep > 0) {
+      canvas.drawArc(rect, startAngle, basalSweep, false, basalPaint);
+    }
+    if (activitySweep > 0) {
+      canvas.drawArc(rect, startAngle + basalSweep, activitySweep, false, activityPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExpenditureRingPainter oldDelegate) =>
+      oldDelegate.basalProgress != basalProgress ||
+      oldDelegate.activityProgress != activityProgress;
+}
