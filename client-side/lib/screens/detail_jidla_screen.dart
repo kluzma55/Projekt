@@ -57,7 +57,6 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
 
   bool _showDetails = false;
   bool _saving = false;
-  bool _amountFocused = false;
   String? _error;
 
   DiaryEntryService get _service =>
@@ -75,24 +74,17 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
     _amountController = TextEditingController(
       text: _formatInputAmount(widget.initialAmount),
     );
-    _amountFocusNode = FocusNode()..addListener(_onAmountFocusChange);
+    _amountFocusNode = FocusNode();
     _nutrition = widget.food.nutritionFor(widget.initialAmount);
     _amountController.addListener(_onAmountChanged);
   }
 
   @override
   void dispose() {
-    _amountFocusNode.removeListener(_onAmountFocusChange);
     _amountFocusNode.dispose();
     _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     super.dispose();
-  }
-
-  void _onAmountFocusChange() {
-    if (mounted) {
-      setState(() => _amountFocused = _amountFocusNode.hasFocus);
-    }
   }
 
   static String _formatInputAmount(double value) {
@@ -417,60 +409,54 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
           ),
         ),
         const SizedBox(height: 6),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _saving
-              ? null
-              : () {
-                  _amountFocusNode.requestFocus();
-                  SystemChannels.textInput.invokeMethod('TextInput.show');
-                },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: _amountFocused ? AppColors.green : AppColors.border,
-                width: _amountFocused ? 1.5 : 1,
+        TextField(
+          controller: _amountController,
+          focusNode: _amountFocusNode,
+          enabled: !_saving,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: false,
+          ),
+          inputFormatters: [_DecimalNumberInputFormatter()],
+          textInputAction: TextInputAction.done,
+          style: const TextStyle(
+            fontSize: 16,
+            color: AppColors.darkGreen,
+          ),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: AppColors.white,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 12,
+            ),
+            suffixIcon: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                widget.food.unit,
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: AppColors.darkGreen,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _amountController,
-                    focusNode: _amountFocusNode,
-                    enabled: !_saving,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: false,
-                    ),
-                    inputFormatters: [_DecimalNumberInputFormatter()],
-                    textInputAction: TextInputAction.done,
-                    onTapOutside: (_) =>
-                        FocusManager.instance.primaryFocus?.unfocus(),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      color: AppColors.darkGreen,
-                    ),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  widget.food.unit,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    color: AppColors.darkGreen,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 0,
+              minHeight: 0,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: const BorderSide(color: AppColors.border, width: 1),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: const BorderSide(color: AppColors.border, width: 1),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: const BorderSide(color: AppColors.green, width: 1.5),
             ),
           ),
         ),

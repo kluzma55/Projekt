@@ -79,7 +79,7 @@ void main() {
     );
 
     expect(find.text('Detail jídla'), findsOneWidget);
-    expect(find.text('Zpět'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.text('1. lis 2026'), findsOneWidget);
     expect(find.text('Polotučné mléko'), findsOneWidget);
     expect(find.text('ml'), findsOneWidget);

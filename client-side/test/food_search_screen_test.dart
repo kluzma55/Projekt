@@ -114,7 +114,7 @@ void main() {
 
     // 2. Search screen starts empty with dates hidden
     expect(find.text('Hledat jídlo'), findsOneWidget);
-    expect(find.text('Zpět'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
     expect(find.byIcon(Icons.calendar_month_outlined), findsNothing);
     expect(find.text('Grilovaná kuřecí prsa'), findsNothing);
     expect(find.text('Polotučné mléko'), findsNothing);
@@ -136,8 +136,8 @@ void main() {
     expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
     expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
 
-    // 5. Zpět on Detail goes directly back to Homepage
-    await tester.tap(find.text('Zpět'));
+    // 5. Back button on Detail goes directly back to Homepage
+    await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
     expect(find.text('Přidat jídlo'), findsOneWidget);
   });

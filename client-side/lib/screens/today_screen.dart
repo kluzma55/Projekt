@@ -6,6 +6,7 @@ import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/daily_progress_rings.dart';
+import 'catalog_activity_screen.dart';
 import 'custom_activity_screen.dart';
 import '../models/tables/activity_log.dart';
 import '../models/tables/diary_entry.dart';
@@ -168,13 +169,32 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Future<void> _onAddActivityPressed() async {
+    bool showCatalog = true;
     final result = await Navigator.push<ActivityLog>(
       context,
       MaterialPageRoute(
-        builder: (context) => CustomActivityScreen(
-          selectedDate: _effectiveDate,
-          onSave: (ActivityLog activity) async {
-            await _userDb.insertActivityLog(activity);
+        builder: (context) => StatefulBuilder(
+          builder: (context, setScreenState) {
+            if (showCatalog) {
+              return CatalogActivityScreen(
+                selectedDate: _effectiveDate,
+                onSave: (ActivityLog activity) async {
+                  await _userDb.insertActivityLog(activity);
+                },
+                onCustomActivity: () {
+                  setScreenState(() => showCatalog = false);
+                },
+              );
+            }
+            return CustomActivityScreen(
+              selectedDate: _effectiveDate,
+              onSave: (ActivityLog activity) async {
+                await _userDb.insertActivityLog(activity);
+              },
+              onCatalogActivity: () {
+                setScreenState(() => showCatalog = true);
+              },
+            );
           },
         ),
       ),
