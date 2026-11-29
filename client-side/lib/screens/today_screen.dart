@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../database/user_database.dart';
+import '../services/diary_entry_service.dart';
+import '../services/food_search_service.dart';
+import '../widgets/app_colors.dart';
 import '../widgets/bottom_navigation.dart';
 import '../widgets/daily_progress_rings.dart';
 import 'custom_activity_screen.dart';
@@ -7,7 +12,18 @@ import '../models/tables/diary_entry.dart';
 import 'food_search_screen.dart';
 
 class TodayScreen extends StatefulWidget {
-  const TodayScreen({super.key});
+  final UserDatabase? userDatabase;
+  final DateTime? selectedDate;
+  final FoodSearchService? foodSearchService;
+  final DiaryEntryService? diaryEntryService;
+
+  const TodayScreen({
+    super.key,
+    this.userDatabase,
+    this.selectedDate,
+    this.foodSearchService,
+    this.diaryEntryService,
+  });
 
   @override
   State<TodayScreen> createState() => _TodayScreenState();
@@ -18,7 +34,6 @@ class _TodayScreenState extends State<TodayScreen> {
   int _currentCardPage = 0; // 0 = Příjem, 1 = Výdej
   int _selectedNavIndex = 0; // 0 = Dnes
 
-  // Ukázkové hodnoty (později napojíš na UserDatabase / FoodDatabase)
   double eatenKcal = 0;
   double goalIntakeKcal = 1950;
   double waterLiters = 0;
@@ -36,338 +51,149 @@ class _TodayScreenState extends State<TodayScreen> {
   double activityKcal = 0;
   double goalExpenditureKcal = 2500;
 
+  UserDatabase get _userDb => widget.userDatabase ?? UserDatabase.instance;
+
+  DateTime get _effectiveDate => widget.selectedDate ?? DateTime.now();
+
+  String get _dateKey {
+    final d = _effectiveDate;
+    final year = d.year.toString().padLeft(4, '0');
+    final month = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDailyData();
+  }
+
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
   }
 
-  String _formatLiters(double value) =>
-      value.toStringAsFixed(1).replaceAll('.', ',');
+  Future<void> _loadDailyData() async {
+    try {
+      final date = _dateKey;
+      final entries = await _userDb.getDiaryEntriesByDate(date);
+      final hydration = await _userDb.getHydrationSummaryByDate(date);
+      final burned = await _userDb.getTotalBurnedKcalByDate(date);
+      final profile = await _userDb.getUserProfile();
 
-void _onAddDrinkPressed() {
-    final customController = TextEditingController();
-    bool isPureWater = true;
-    String? errorText;
+      double kcal = 0;
+      double protein = 0;
+      double carbs = 0;
+      double fat = 0;
+      for (final entry in entries) {
+        kcal += entry.kcal;
+        protein += entry.proteinG;
+        carbs += entry.carbsG;
+        fat += entry.fatG;
+      }
 
-    void addAmount(int ml, BuildContext sheetContext) {
-      final liters = ml / 1000.0;
+      if (!mounted) return;
       setState(() {
-        if (isPureWater) {
-          waterLiters += liters;
-        } else {
-          otherDrinksLiters += liters;
+        eatenKcal = kcal;
+        proteinGrams = protein;
+        carbsGrams = carbs;
+        fatGrams = fat;
+        waterLiters = hydration.pureWaterMl / 1000.0;
+        otherDrinksLiters = hydration.otherDrinksMl / 1000.0;
+        activityKcal = burned;
+        if (profile != null) {
+          goalIntakeKcal = profile.dailyKcalGoal;
+          proteinGoal = profile.dailyProteinGoal;
+          carbsGoal = profile.dailyCarbsGoal;
+          fatGoal = profile.dailyFatGoal;
+          goalLiters = profile.dailyWaterGoalMl / 1000.0;
         }
       });
-      Navigator.pop(sheetContext);
+    } catch (_) {
+      // Keep default values if database is unavailable in isolated widget tests.
     }
+  }
 
-    showModalBottomSheet(
+  Future<void> _onAddDrinkPressed() async {
+    final result = await showModalBottomSheet<_DrinkAdjustment>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppBottomNavigation.background,
+      backgroundColor: AppColors.background,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              20,
-              20,
-              20 + MediaQuery.of(ctx).viewInsets.bottom,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Přidat tekutiny',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1F2B24),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Přepínač: Čistá voda / Ostatní nápoje
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: AppBottomNavigation.lightGreen,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setModalState(() => isPureWater = true),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: isPureWater
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.water_drop,
-                                  size: 16,
-                                  color: isPureWater
-                                      ? const Color(0xFF4B90D6)
-                                      : const Color(0xFF858B80),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Čistá voda',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: isPureWater
-                                        ? const Color(0xFF1F2B24)
-                                        : const Color(0xFF858B80),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setModalState(() => isPureWater = false),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                              color: !isPureWater
-                                  ? Colors.white
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.local_cafe_outlined,
-                                  size: 16,
-                                  color: !isPureWater
-                                      ? const Color(0xFF4B90D6)
-                                      : const Color(0xFF858B80),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'Ostatní',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: !isPureWater
-                                        ? const Color(0xFF1F2B24)
-                                        : const Color(0xFF858B80),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-                const Text(
-                  'Rychlý výběr',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF5A665E),
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Tlačítka rychlého výběru: 100 ml, 250 ml, 500 ml
-                Row(
-                  children: [100, 250, 500].map((ml) {
-                    final isLast = ml == 500;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(right: isLast ? 0 : 10),
-                        child: OutlinedButton(
-                          onPressed: () => addAmount(ml, ctx),
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF1F2B24),
-                            side: const BorderSide(
-                              color: AppBottomNavigation.borderColor,
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: Text(
-                            '$ml ml',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-
-                const SizedBox(height: 18),
-                const Text(
-                  'Vlastní množství',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF5A665E),
-                  ),
-                ),
-                const SizedBox(height: 8),
-
-                // Vlastní vstup v ml + tlačítko Přidat
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: customController,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          hintText: 'Např. 330',
-                          hintStyle: const TextStyle(color: Color(0xFF94998F)),
-                          suffixText: 'ml',
-                          errorText: errorText,
-                          filled: true,
-                          fillColor: Colors.white,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 14,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: AppBottomNavigation.borderColor,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: AppBottomNavigation.borderColor,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: Color(0xFF4B90D6),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          final value = int.tryParse(
-                            customController.text.trim(),
-                          );
-                          if (value == null || value <= 0) {
-                            setModalState(() {
-                              errorText = 'Zadejte platné číslo';
-                            });
-                            return;
-                          }
-                          addAmount(value, ctx);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4B90D6),
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        child: const Text(
-                          'Přidat',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+      builder: (_) => const _DrinkIntakeBottomSheet(),
     );
-  }
 
-Future<void> _onAddFoodPressed() async {
-  final savedEntry = await Navigator.push<DiaryEntry>(
-    context,
-    MaterialPageRoute(
-      builder: (context) => FoodSearchScreen(
-        selectedDate: DateTime.now(),
-      ),
-    ),
-  );
+    if (result == null || !mounted) return;
 
-  if (savedEntry != null && mounted) {
+    final deltaMl = result.isAdd ? result.ml.toDouble() : -result.ml.toDouble();
+    final updatedMl = await _userDb.adjustPureWater(
+      date: _dateKey,
+      deltaMl: deltaMl,
+    );
+    if (!mounted) return;
     setState(() {
-      eatenKcal += savedEntry.kcal;
-      proteinGrams += savedEntry.proteinG;
-      carbsGrams += savedEntry.carbsG;
-      fatGrams += savedEntry.fatG;
-      if (savedEntry.isFluidIntake) {
-        otherDrinksLiters += savedEntry.amount / 1000.0;
-      }
-      _currentCardPage = 0;
+      waterLiters = updatedMl / 1000.0;
     });
-    _pageController.animateToPage(
-      0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
   }
-}
 
-Future<void> _onAddActivityPressed() async {
-  final result = await Navigator.push<ActivityLog>(
-    context,
-    MaterialPageRoute(
-      builder: (context) => CustomActivityScreen(
-        selectedDate: DateTime.now(),
-        onSave: (ActivityLog activity) async {},
+  Future<void> _onAddFoodPressed() async {
+    final savedEntry = await Navigator.push<DiaryEntry>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FoodSearchScreen(
+          selectedDate: _effectiveDate,
+          foodSearchService: widget.foodSearchService,
+          diaryEntryService: widget.diaryEntryService,
+        ),
       ),
-    ),
-  );
-
-  if (result != null && mounted) {
-    setState(() {
-      activityKcal += result.burnedKcal;
-      _currentCardPage = 1;
-    });
-    _pageController.animateToPage(
-      1,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
     );
+
+    if (!mounted) return;
+    await _loadDailyData();
+
+    if (savedEntry != null && mounted) {
+      setState(() {
+        _currentCardPage = 0;
+      });
+      _pageController.animateToPage(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
   }
-}
+
+  Future<void> _onAddActivityPressed() async {
+    final result = await Navigator.push<ActivityLog>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CustomActivityScreen(
+          selectedDate: _effectiveDate,
+          onSave: (ActivityLog activity) async {
+            await _userDb.insertActivityLog(activity);
+          },
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+    await _loadDailyData();
+
+    if (result != null && mounted) {
+      setState(() {
+        _currentCardPage = 1;
+      });
+      _pageController.animateToPage(
+        1,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -453,8 +279,8 @@ Future<void> _onAddActivityPressed() async {
               // Tři funkční akční čudlíky
               _ActionRowButton(
                 icon: Icons.water_drop_outlined,
-                iconBgColor: const Color(0xFFDCEBF7),
-                accentColor: const Color(0xFF4B90D6),
+                iconBgColor: AppColors.softBlue,
+                accentColor: AppColors.waterBlue,
                 label: 'Pitný režim',
                 onTap: _onAddDrinkPressed,
               ),
@@ -489,7 +315,10 @@ Future<void> _onAddActivityPressed() async {
 
   /// Karta 0: Můj denní příjem
   Widget _buildIntakeCardContent() {
-    final totalDrinks = waterLiters + otherDrinksLiters;
+    final waterMl = (waterLiters * 1000).round();
+    final otherDrinksMl = (otherDrinksLiters * 1000).round();
+    final totalDrinksMl = waterMl + otherDrinksMl;
+    final goalDrinksMl = (goalLiters * 1000).round();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
@@ -537,37 +366,46 @@ Future<void> _onAddActivityPressed() async {
                       'Tekutiny',
                       style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
                     ),
-                    RichText(
-                      text: TextSpan(
-                        style: const TextStyle(color: Color(0xFF1F2B24)),
-                        children: [
-                          TextSpan(
-                            text: '${_formatLiters(totalDrinks)} ',
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w800,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: RichText(
+                        maxLines: 1,
+                        text: TextSpan(
+                          style: const TextStyle(color: Color(0xFF1F2B24)),
+                          children: [
+                            TextSpan(
+                              text: '$totalDrinksMl ',
+                              style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          TextSpan(
-                            text: '/ ${_formatLiters(goalLiters)} l',
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ],
+                            TextSpan(
+                              text: '/ $goalDrinksMl ml',
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        _LegendDot(
-                          color: const Color(0xFF4B90D6),
-                          text: 'voda ${waterLiters.round()} l',
-                        ),
-                        const SizedBox(width: 8),
-                        _LegendDot(
-                          color: const Color(0xFF7EC2F3),
-                          text: 'ostatní ${_formatLiters(otherDrinksLiters)}',
-                        ),
-                      ],
+                    Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _LegendDot(
+                            color: AppColors.waterBlue,
+                            text: 'voda $waterMl ml',
+                          ),
+                          const SizedBox(height: 2),
+                          _LegendDot(
+                            color: AppColors.lightBlue,
+                            text: 'ostatní $otherDrinksMl ml',
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -848,6 +686,283 @@ class _ActionRowButton extends StatelessWidget {
               Icon(Icons.add, size: 22, color: accentColor),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrinkAdjustment {
+  final int ml;
+  final bool isAdd;
+
+  const _DrinkAdjustment({
+    required this.ml,
+    required this.isAdd,
+  });
+}
+
+class _DrinkIntakeBottomSheet extends StatefulWidget {
+  const _DrinkIntakeBottomSheet();
+
+  @override
+  State<_DrinkIntakeBottomSheet> createState() =>
+      _DrinkIntakeBottomSheetState();
+}
+
+class _DrinkIntakeBottomSheetState extends State<_DrinkIntakeBottomSheet> {
+  static const List<int> _presetsMl = [100, 250, 500];
+  static const int _maxEntryMl = 20000;
+  static const int _maxInputDigits = 5;
+
+  final TextEditingController _customController = TextEditingController();
+  final FocusNode _customFocusNode = FocusNode();
+
+  int? _selectedPresetMl;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _customFocusNode.addListener(_onCustomFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _customFocusNode.removeListener(_onCustomFocusChanged);
+    _customFocusNode.dispose();
+    _customController.dispose();
+    super.dispose();
+  }
+
+  void _onCustomFocusChanged() {
+    setState(() {
+      if (_customFocusNode.hasFocus) {
+        _selectedPresetMl = null;
+        _errorText = null;
+      }
+    });
+  }
+
+  void _selectPreset(int ml) {
+    _customFocusNode.unfocus();
+    _customController.clear();
+    setState(() {
+      _selectedPresetMl = ml;
+      _errorText = null;
+    });
+  }
+
+  void _submit({required bool isAdd}) {
+    final trimmed = _customController.text.trim();
+    final int? amountMl = _selectedPresetMl ?? int.tryParse(trimmed);
+
+    if (amountMl == null || amountMl <= 0) {
+      setState(() {
+        _errorText = _selectedPresetMl == null && trimmed.isEmpty
+            ? 'Vyberte nebo zadejte množství v ml'
+            : 'Zadejte platné číslo';
+      });
+      return;
+    }
+
+    if (isAdd && amountMl > _maxEntryMl) {
+      setState(() {
+        _errorText = 'Maximální množství je $_maxEntryMl ml';
+      });
+      return;
+    }
+
+    Navigator.pop(
+      context,
+      _DrinkAdjustment(
+        ml: amountMl,
+        isAdd: isAdd,
+      ),
+    );
+  }
+
+  OutlineInputBorder _inputBorder(Color color, {double width = 1.0}) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isCustomActive =
+        _customFocusNode.hasFocus || _customController.text.trim().isNotEmpty;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        20 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Přidat tekutiny',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.darkGreen,
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // Tlačítka výběru množství: 100 ml, 250 ml, 500 ml
+          Row(
+            children: _presetsMl.map((ml) {
+              final isLast = ml == _presetsMl.last;
+              final isSelected = _selectedPresetMl == ml;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: isLast ? 0 : 10),
+                  child: OutlinedButton(
+                    key: ValueKey('water_preset_$ml'),
+                    onPressed: () => _selectPreset(ml),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor:
+                          isSelected ? AppColors.softBlue : AppColors.white,
+                      foregroundColor: AppColors.darkGreen,
+                      side: BorderSide(
+                        color:
+                            isSelected ? AppColors.waterBlue : AppColors.border,
+                        width: isSelected ? 1.8 : 1.0,
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(
+                      '$ml ml',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Pole pro vlastní množství
+          TextField(
+            key: const ValueKey('water_custom_amount_field'),
+            controller: _customController,
+            focusNode: _customFocusNode,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              FilteringTextInputFormatter.deny(RegExp(r'^0+')),
+              LengthLimitingTextInputFormatter(_maxInputDigits),
+            ],
+            style: const TextStyle(
+              color: AppColors.darkGreen,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
+            onTap: () {
+              setState(() {
+                _selectedPresetMl = null;
+                _errorText = null;
+              });
+            },
+            onChanged: (_) {
+              setState(() {
+                _selectedPresetMl = null;
+                _errorText = null;
+              });
+            },
+            decoration: InputDecoration(
+              hintText: 'vlastní množství | 350 ml',
+              hintStyle: const TextStyle(color: AppColors.hint),
+              suffixText: _customController.text.isNotEmpty ? 'ml' : null,
+              suffixStyle: const TextStyle(
+                color: AppColors.darkGreen,
+                fontWeight: FontWeight.w600,
+              ),
+              errorText: _errorText,
+              filled: true,
+              fillColor: isCustomActive ? AppColors.softBlue : AppColors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              border: _inputBorder(AppColors.border),
+              enabledBorder: _inputBorder(
+                isCustomActive ? AppColors.waterBlue : AppColors.border,
+                width: isCustomActive ? 1.8 : 1.0,
+              ),
+              focusedBorder: _inputBorder(AppColors.waterBlue, width: 1.8),
+              errorBorder: _inputBorder(Theme.of(context).colorScheme.error),
+              focusedErrorBorder:
+                  _inputBorder(AppColors.waterBlue, width: 1.8),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Tlačítka + (přidat) a - (odebrat)
+          Row(
+            children: [
+              Expanded(
+                child: _buildAdjustButton(
+                  key: const ValueKey('water_add_button'),
+                  icon: Icons.add,
+                  tooltip: 'Přidat tekutiny',
+                  onPressed: () => _submit(isAdd: true),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildAdjustButton(
+                  key: const ValueKey('water_remove_button'),
+                  icon: Icons.remove,
+                  tooltip: 'Odebrat tekutiny',
+                  onPressed: () => _submit(isAdd: false),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdjustButton({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      height: 52,
+      child: OutlinedButton(
+        key: key,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: AppColors.white,
+          foregroundColor: AppColors.waterBlue,
+          side: const BorderSide(color: AppColors.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: Icon(
+          icon,
+          size: 28,
+          color: AppColors.waterBlue,
+          semanticLabel: tooltip,
         ),
       ),
     );

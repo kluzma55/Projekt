@@ -170,4 +170,62 @@ void main() {
     expect(fakeService.savedEntry, isNull);
     expect(find.text('Minimální množství je 0,1 g.'), findsNWidgets(2));
   });
+
+  testWidgets('Amount larger than 20000 g shows warning and blocks save',
+      (tester) async {
+    final fakeService = _FakeDiaryEntryService();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetailJidlaScreen(
+          food: chicken,
+          diaryEntryService: fakeService,
+        ),
+      ),
+    );
+
+    // 6 integer digits are rejected by formatter (keeps previous 100).
+    await tester.enterText(find.byType(TextField), '999999');
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, '100');
+
+    // 20001 g shows warning and blocks save.
+    await tester.enterText(find.byType(TextField), '20001');
+    await tester.pump();
+    expect(find.text('Maximální množství je 20000 g.'), findsOneWidget);
+
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+    expect(fakeService.savedEntry, isNull);
+    expect(find.text('Maximální množství je 20000 g.'), findsNWidgets(2));
+
+    // 20000 g succeeds.
+    await tester.enterText(find.byType(TextField), '20000');
+    await tester.pump();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+    expect(fakeService.savedEntry, isNotNull);
+    expect(fakeService.savedEntry!.amount, 20000);
+  });
+
+  testWidgets('Amount larger than 20000 ml shows warning and blocks save',
+      (tester) async {
+    final fakeService = _FakeDiaryEntryService();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetailJidlaScreen(
+          food: milk,
+          diaryEntryService: fakeService,
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), '20000.5');
+    await tester.pump();
+    expect(find.text('Maximální množství je 20000 ml.'), findsOneWidget);
+
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+    expect(fakeService.savedEntry, isNull);
+    expect(find.text('Maximální množství je 20000 ml.'), findsNWidgets(2));
+  });
 }

@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import 'database/food_database.dart';
+import 'database/user_database.dart';
 import 'screens/today_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  const wipeUserDb = bool.fromEnvironment('WIPE_USER_DB');
+  if (wipeUserDb) {
+    await _resetDatabasesForTesting();
+  }
+
   await _seedTestFoods();
 
   runApp(
@@ -13,6 +21,15 @@ Future<void> main() async {
       home: TodayScreen(),
     ),
   );
+}
+
+Future<void> _resetDatabasesForTesting() async {
+  await UserDatabase.instance.close();
+  await FoodDatabase.instance.close();
+  final dbPath = await getDatabasesPath();
+  await deleteDatabase(p.join(dbPath, 'app.db'));
+  await deleteDatabase(p.join(dbPath, 'food.db'));
+  await UserDatabase.instance.database;
 }
 
 Future<void> _seedTestFoods() async {

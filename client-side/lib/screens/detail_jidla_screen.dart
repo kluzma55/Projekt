@@ -8,9 +8,9 @@ import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/save_entry_button.dart';
 
-/// Allows only digits and at most one decimal dot `.`.
+/// Allows up to 5 integer digits and at most one decimal dot `.`.
 class _DecimalNumberInputFormatter extends TextInputFormatter {
-  static final _validPattern = RegExp(r'^\d*\.?\d*$');
+  static final _validPattern = RegExp(r'^\d{0,5}(\.\d*)?$');
 
   @override
   TextEditingValue formatEditUpdate(
@@ -242,6 +242,9 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
     if (parsed != null && parsed < DiaryEntryService.minAmount) {
       return 'Minimální množství je 0,1 ${widget.food.unit}.';
     }
+    if (parsed != null && parsed > DiaryEntryService.maxAmount) {
+      return 'Maximální množství je 20000 ${widget.food.unit}.';
+    }
     return null;
   }
 
@@ -251,6 +254,9 @@ class _DetailJidlaScreenState extends State<DetailJidlaScreen> {
     }
     if (errors.contains(DiaryEntryError.invalidAmount)) {
       return 'Minimální množství je 0,1 ${widget.food.unit}.';
+    }
+    if (errors.contains(DiaryEntryError.amountTooLarge)) {
+      return 'Maximální množství je 20000 ${widget.food.unit}.';
     }
     if (errors.contains(DiaryEntryError.invalidAmountFormat)) {
       return 'Zadejte prosím platné množství.';

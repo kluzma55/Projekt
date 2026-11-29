@@ -18,9 +18,39 @@ class IntakeRingsWidget extends StatelessWidget {
     required this.goalLiters,
   });
 
+  /// Computes normalized ring fill fractions (`0.0..1.0`) for pure water and
+  /// other drinks. Below/at [goalLiters], fractions are relative to the goal;
+  /// above [goalLiters], fractions scale relative to total intake so the full
+  /// ring preserves the true water-to-other ratio.
+  static ({double waterProgress, double otherProgress}) computeDrinkSegments({
+    required double waterLiters,
+    required double otherDrinksLiters,
+    required double goalLiters,
+  }) {
+    final safeWater = waterLiters > 0 ? waterLiters : 0.0;
+    final safeOther = otherDrinksLiters > 0 ? otherDrinksLiters : 0.0;
+    final safeGoal = goalLiters > 0 ? goalLiters : 0.0;
+    final totalDrinks = safeWater + safeOther;
+    final denominator = math.max(safeGoal, totalDrinks);
+
+    if (denominator <= 0) {
+      return (waterProgress: 0.0, otherProgress: 0.0);
+    }
+
+    return (
+      waterProgress: (safeWater / denominator).clamp(0.0, 1.0),
+      otherProgress: (safeOther / denominator).clamp(0.0, 1.0),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final remainingKcal = (goalKcal - eatenKcal).clamp(0, goalKcal).round();
+    final drinkSegments = computeDrinkSegments(
+      waterLiters: waterLiters,
+      otherDrinksLiters: otherDrinksLiters,
+      goalLiters: goalLiters,
+    );
 
     return SizedBox(
       width: 132,
@@ -28,8 +58,8 @@ class IntakeRingsWidget extends StatelessWidget {
       child: CustomPaint(
         painter: _IntakeRingsPainter(
           kcalProgress: goalKcal > 0 ? (eatenKcal / goalKcal).clamp(0.0, 1.0) : 0,
-          waterProgress: goalLiters > 0 ? (waterLiters / goalLiters).clamp(0.0, 1.0) : 0,
-          otherProgress: goalLiters > 0 ? (otherDrinksLiters / goalLiters).clamp(0.0, 1.0) : 0,
+          waterProgress: drinkSegments.waterProgress,
+          otherProgress: drinkSegments.otherProgress,
         ),
         child: Center(
           child: Column(

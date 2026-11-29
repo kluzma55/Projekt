@@ -14,6 +14,9 @@ enum DiaryEntryError {
   /// Amount is below the minimum allowed value (0.1).
   invalidAmount,
 
+  /// Amount exceeds the maximum allowed value (20000).
+  amountTooLarge,
+
   /// Amount is not a valid number (contains invalid characters).
   invalidAmountFormat,
 
@@ -43,6 +46,7 @@ class DiaryEntryValidationResult {
 /// 3. Saving the entry to app.db (DiaryEntry table)
 class DiaryEntryService {
   static const double minAmount = 0.1;
+  static const double maxAmount = 20000.0;
 
   final UserDatabase _userDb;
   final FoodDatabase _foodDb;
@@ -80,6 +84,8 @@ class DiaryEntryService {
       errors.add(DiaryEntryError.invalidAmountFormat);
     } else if (parsedAmount < minAmount) {
       errors.add(DiaryEntryError.invalidAmount);
+    } else if (parsedAmount > maxAmount) {
+      errors.add(DiaryEntryError.amountTooLarge);
     }
 
     // 3. Date validation
