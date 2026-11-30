@@ -1,8 +1,12 @@
 import 'package:calculate/database/user_database.dart';
+import 'package:calculate/models/in_memory/food_search_result.dart';
+import 'package:calculate/models/tables/activity.dart';
 import 'package:calculate/models/tables/activity_log.dart';
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/tables/user_profile.dart';
 import 'package:calculate/screens/today_screen.dart';
+import 'package:calculate/services/diary_entry_service.dart';
+import 'package:calculate/services/food_search_service.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/daily_progress_rings.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +15,10 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeUserDatabase implements UserDatabase {
   final Map<String, double> pureWaterByDate = {};
   final List<DiaryEntry> diaryEntries = [];
+  final List<Activity> activities = [
+    Activity(id: 1, name: 'Běh', kcalPerHourPerKg: 10.0, hasDistance: true),
+  ];
+  final List<ActivityLog> activityLogs = [];
 
   @override
   Future<double> adjustPureWater({
@@ -43,16 +51,67 @@ class _FakeUserDatabase implements UserDatabase {
   }
 
   @override
-  Future<double> getTotalBurnedKcalByDate(String date) async => 0.0;
+  Future<double> getTotalBurnedKcalByDate(String date) async =>
+      activityLogs
+          .where((a) => a.date == date)
+          .fold<double>(0.0, (sum, a) => sum + a.burnedKcal);
+
+  @override
+  Future<List<Activity>> getAllActivities() async => activities;
 
   @override
   Future<UserProfile?> getUserProfile() async => null;
 
   @override
-  Future<int> insertActivityLog(ActivityLog log) async => 1;
+  Future<int> insertActivityLog(ActivityLog log) async {
+    activityLogs.add(log);
+    return activityLogs.length;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeFoodSearchService extends FoodSearchService {
+  final List<FoodSearchResult> items;
+  _FakeFoodSearchService(this.items);
+
+  @override
+  Future<List<FoodSearchResult>> searchByName(
+    String query, {
+    int? limit,
+  }) async {
+    final trimmed = query.trim().toLowerCase();
+    return items
+        .where((item) => item.name.toLowerCase().contains(trimmed))
+        .toList();
+  }
+}
+
+class _FakeDiaryEntryService extends DiaryEntryService {
+  final _FakeUserDatabase fakeDb;
+  _FakeDiaryEntryService(this.fakeDb);
+
+  @override
+  Future<DiaryEntryValidationResult> saveEntry({
+    required FoodSearchResult? selectedFood,
+    required String amountText,
+    required String mealType,
+    required String date,
+    bool isFluidIntake = false,
+  }) async {
+    final validation = validate(
+      selectedFood: selectedFood,
+      amountText: amountText,
+      mealType: mealType,
+      date: date,
+      isFluidIntake: isFluidIntake,
+    );
+    if (!validation.isValid) return validation;
+    final entry = validation.entry!.copyWith(id: fakeDb.diaryEntries.length + 1);
+    fakeDb.diaryEntries.add(entry);
+    return DiaryEntryValidationResult(entry: entry, errors: const []);
+  }
 }
 
 void main() {
@@ -583,5 +642,77 @@ void main() {
     await tester.tap(find.text('Přidat tekutiny'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isFalse);
+  });
+
+  testWidgets(
+      'Saving food, catalog activity, and custom activity from TodayScreen shows saved notification',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+    final fakeSearch = _FakeFoodSearchService([
+      const FoodSearchResult(
+        id: 1,
+        name: 'Jablko',
+        source: FoodSource.catalog,
+        kcalPer100: 52,
+        proteinPer100: 0.3,
+        carbsPer100: 13.8,
+        fatPer100: 0.2,
+        unit: 'g',
+      ),
+    ]);
+    final fakeDiary = _FakeDiaryEntryService(fakeDb);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayScreen(
+          userDatabase: fakeDb,
+          selectedDate: testDate,
+          foodSearchService: fakeSearch,
+          diaryEntryService: fakeDiary,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Food entry flow
+    await tester.tap(find.text('Zapsat jídlo'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Jablko');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jablko').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zapsáno do deníku'), findsOneWidget);
+
+    // 2. Catalog activity flow
+    await tester.tap(find.text('Zapsat aktivity'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Běh');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Běh').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '30');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aktivita byla zapsána do deníku.'), findsOneWidget);
+
+    // 3. Custom activity flow
+    await tester.tap(find.text('Zapsat aktivity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vlastní aktivita'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Cvičení');
+    await tester.enterText(find.byType(TextField).at(1), '200');
+    await tester.enterText(find.byType(TextField).at(2), '40');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aktivita byla zapsána do deníku.'), findsOneWidget);
   });
 }

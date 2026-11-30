@@ -13,6 +13,7 @@ import '../widgets/primitives/app_equal_row.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_selectable_button.dart';
 import '../widgets/primitives/app_text_field.dart';
+import '../widgets/saved_notification.dart';
 import 'catalog_activity_screen.dart';
 import 'custom_activity_screen.dart';
 import '../models/tables/activity_log.dart';
@@ -145,6 +146,7 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Future<void> _onAddFoodPressed() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final savedEntry = await Navigator.push<DiaryEntry>(
       context,
       MaterialPageRoute(
@@ -168,10 +170,12 @@ class _TodayScreenState extends State<TodayScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+      showSavedNotification(context, 'Zapsáno do deníku');
     }
   }
 
   Future<void> _onAddActivityPressed() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     bool showCatalog = true;
     final result = await Navigator.push<ActivityLog>(
       context,
@@ -181,6 +185,7 @@ class _TodayScreenState extends State<TodayScreen> {
             if (showCatalog) {
               return CatalogActivityScreen(
                 selectedDate: _effectiveDate,
+                userDatabase: widget.userDatabase,
                 onSave: (ActivityLog activity) async {
                   await _userDb.insertActivityLog(activity);
                 },
@@ -215,6 +220,7 @@ class _TodayScreenState extends State<TodayScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+      showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
     }
   }
 

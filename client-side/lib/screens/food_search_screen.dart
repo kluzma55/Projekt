@@ -11,6 +11,7 @@ import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_search_bar.dart';
+import '../widgets/primitives/app_search_states.dart';
 import 'food_detail_screen.dart';
 
 /// Search screen for finding catalog and custom foods to log into the diary.
@@ -153,12 +154,6 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     }
   }
 
-  static String _formatCount(int count) {
-    if (count == 1) return '1 výsledek';
-    if (count >= 2 && count <= 4) return '$count výsledky';
-    return '$count výsledků';
-  }
-
   static String _formatKcal(double kcal) {
     if (kcal == kcal.roundToDouble()) {
       return kcal.toInt().toString();
@@ -248,49 +243,17 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     if (_searchController.text.trim().isEmpty) {
       return const SizedBox.shrink();
     }
-    return Row(
-      children: [
-        const Text(
-          'Nalezená jídla ',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: AppColors.darkGreen,
-          ),
-        ),
-        Text(
-          '(${_formatCount(_results.length)})',
-          style: const TextStyle(
-            fontSize: 15,
-            color: AppColors.muted,
-          ),
-        ),
-      ],
+    return AppSearchResultsHeader(
+      label: 'Nalezená jídla',
+      count: _results.length,
     );
   }
 
   Widget _buildResultsBody() {
     if (_searchController.text.trim().isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.search, size: 42, color: AppColors.muted),
-              SizedBox(height: 10),
-              Text(
-                'Začněte psát název potraviny.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return const AppSearchStatusView(
+        icon: Icons.search,
+        title: 'Začněte psát název potraviny.',
       );
     }
 
@@ -314,35 +277,12 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     }
 
     if (_results.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.search_off, size: 42, color: AppColors.muted),
-              SizedBox(height: 10),
-              Text(
-                'Nebyla nalezena žádná jídla.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.darkGreen,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Zkuste upravit hledaný výraz.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppColors.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return const AppSearchStatusView(
+        icon: Icons.search_off,
+        title: 'Nebyla nalezena žádná jídla.',
+        subtitle: 'Zkuste upravit hledaný výraz.',
+        titleColor: AppColors.darkGreen,
+        titleWeight: FontWeight.w600,
       );
     }
 
@@ -411,19 +351,7 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            Container(
-              width: 36,
-              height: 36,
-              decoration: const BoxDecoration(
-                color: AppColors.lightGreen,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.chevron_right,
-                size: 22,
-                color: AppColors.green,
-              ),
-            ),
+            const AppSearchResultChevron(),
           ],
         ),
       ),

@@ -1,4 +1,7 @@
+import 'package:calculate/database/user_database.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
+import 'package:calculate/models/tables/activity.dart';
+import 'package:calculate/models/tables/user_profile.dart';
 import 'package:calculate/screens/catalog_activity_screen.dart';
 import 'package:calculate/screens/custom_activity_screen.dart';
 import 'package:calculate/screens/food_detail_screen.dart';
@@ -25,6 +28,21 @@ class _EmptyFoodSearchService extends FoodSearchService {
   @override
   Future<List<FoodSearchResult>> searchByName(String query, {int? limit}) async =>
       const [];
+}
+
+class _FakeActivityDatabase implements UserDatabase {
+  final List<Activity> activities;
+
+  _FakeActivityDatabase(this.activities);
+
+  @override
+  Future<List<Activity>> getAllActivities() async => activities;
+
+  @override
+  Future<UserProfile?> getUserProfile() async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -439,5 +457,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(searchField).focusNode?.hasFocus, isTrue);
     expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets(
+      'CatalogActivityScreen shows search cues matching FoodSearchScreen and hides search bar after selection',
+      (tester) async {
+    final fakeDb = _FakeActivityDatabase([
+      Activity(
+        id: 1,
+        name: 'Běh',
+        kcalPerHourPerKg: 10.0,
+        hasDistance: true,
+      ),
+      Activity(
+        id: 2,
+        name: 'Plavání',
+        kcalPerHourPerKg: 7.0,
+        hasDistance: false,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Empty query prompt
+    expect(find.byType(AppSearchBar), findsOneWidget);
+    expect(find.text('Začněte psát název aktivity.'), findsOneWidget);
+    final tabsRect = tester.getRect(find.byType(AppSegmentedTabs));
+    final searchRect = tester.getRect(find.byType(AppSearchBar));
+
+    // 2. Typing non-matching query shows empty results cue
+    await tester.enterText(find.byType(TextField), 'xyz');
+    await tester.pumpAndSettle();
+    expect(find.text('Nalezené aktivity '), findsOneWidget);
+    expect(find.text('(0 výsledků)'), findsOneWidget);
+    expect(find.text('Nebyla nalezena žádná aktivita.'), findsOneWidget);
+    expect(find.text('Zkuste upravit hledaný výraz.'), findsOneWidget);
+
+    // 3. Typing matching query shows formatted count + divider tile with chevron badge
+    await tester.enterText(find.byType(TextField), 'Běh');
+    await tester.pumpAndSettle();
+    expect(find.text('Nalezené aktivity '), findsOneWidget);
+    expect(find.text('(1 výsledek)'), findsOneWidget);
+    expect(find.text('Běh'), findsAtLeastNWidgets(1));
+    expect(find.text(' / 30 min'), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+
+    // 4. Selecting activity hides search bar and aligns banner directly below tabs
+    await tester.tap(find.text('Běh').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppSearchBar), findsNothing);
+    final bannerRect = tester.getRect(find.byType(AppTintedBanner));
+    expect(bannerRect.top - tabsRect.bottom, closeTo(searchRect.top - tabsRect.bottom, 1.0));
+    expect(find.text('Aktivita · podrobnosti'), findsOneWidget);
   });
 }
