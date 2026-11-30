@@ -339,11 +339,14 @@ class _TodayScreenState extends State<TodayScreen> {
         }
         _currentCardPage = 0;
       });
+
       _pageController.animateToPage(
         0,
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
+
+      showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
     }
   }
 
