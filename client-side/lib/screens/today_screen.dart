@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+
 import '../widgets/bottom_navigation.dart';
 import '../widgets/daily_progress_rings.dart';
 import 'custom_activity_screen.dart';
 import '../models/tables/activity_log.dart';
 import '../models/tables/diary_entry.dart';
 import 'food_search_screen.dart';
+import 'catalog_activity_screen.dart';
+import '../database/user_database.dart';
+import '../widgets/saved_notification.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
@@ -45,7 +49,7 @@ class _TodayScreenState extends State<TodayScreen> {
   String _formatLiters(double value) =>
       value.toStringAsFixed(1).replaceAll('.', ',');
 
-void _onAddDrinkPressed() {
+  void _onAddDrinkPressed() {
     final customController = TextEditingController();
     bool isPureWater = true;
     String? errorText;
@@ -316,58 +320,83 @@ void _onAddDrinkPressed() {
     );
   }
 
-Future<void> _onAddFoodPressed() async {
-  final savedEntry = await Navigator.push<DiaryEntry>(
-    context,
-    MaterialPageRoute(
-      builder: (context) => FoodSearchScreen(
-        selectedDate: DateTime.now(),
+  Future<void> _onAddFoodPressed() async {
+    final savedEntry = await Navigator.push<DiaryEntry>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FoodSearchScreen(selectedDate: DateTime.now()),
       ),
-    ),
-  );
-
-  if (savedEntry != null && mounted) {
-    setState(() {
-      eatenKcal += savedEntry.kcal;
-      proteinGrams += savedEntry.proteinG;
-      carbsGrams += savedEntry.carbsG;
-      fatGrams += savedEntry.fatG;
-      if (savedEntry.isFluidIntake) {
-        otherDrinksLiters += savedEntry.amount / 1000.0;
-      }
-      _currentCardPage = 0;
-    });
-    _pageController.animateToPage(
-      0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
     );
-  }
-}
 
-Future<void> _onAddActivityPressed() async {
-  final result = await Navigator.push<ActivityLog>(
-    context,
-    MaterialPageRoute(
-      builder: (context) => CustomActivityScreen(
-        selectedDate: DateTime.now(),
-        onSave: (ActivityLog activity) async {},
+    if (savedEntry != null && mounted) {
+      setState(() {
+        eatenKcal += savedEntry.kcal;
+        proteinGrams += savedEntry.proteinG;
+        carbsGrams += savedEntry.carbsG;
+        fatGrams += savedEntry.fatG;
+        if (savedEntry.isFluidIntake) {
+          otherDrinksLiters += savedEntry.amount / 1000.0;
+        }
+        _currentCardPage = 0;
+      });
+      _pageController.animateToPage(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  Future<void> _onAddActivityPressed() async {
+    bool showCatalog = true;
+    final selectedDate = DateTime.now();
+
+    Future<void> saveActivity(ActivityLog activity) async {
+      await UserDatabase.instance.insertActivityLog(activity);
+    }
+
+    final result = await Navigator.push<ActivityLog>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => StatefulBuilder(
+          builder: (context, setScreenState) {
+            if (showCatalog) {
+              return CatalogActivityScreen(
+                selectedDate: selectedDate,
+                onSave: saveActivity,
+                onCustomActivity: () {
+                  setScreenState(() => showCatalog = false);
+                },
+              );
+            }
+
+            return CustomActivityScreen(
+              selectedDate: selectedDate,
+              onSave: saveActivity,
+              onCatalogActivity: () {
+                setScreenState(() => showCatalog = true);
+              },
+            );
+          },
+        ),
       ),
-    ),
-  );
-
-  if (result != null && mounted) {
-    setState(() {
-      activityKcal += result.burnedKcal;
-      _currentCardPage = 1;
-    });
-    _pageController.animateToPage(
-      1,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
     );
+
+    if (result != null && mounted) {
+      setState(() {
+        activityKcal += result.burnedKcal;
+        _currentCardPage = 1;
+      });
+
+      _pageController.animateToPage(
+        1,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+
+      showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
+    }
   }
-}
 
   @override
   Widget build(BuildContext context) {
