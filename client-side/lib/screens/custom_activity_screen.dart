@@ -63,11 +63,12 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
     String? value, {
     bool optional = false,
     bool integer = false,
+    double? max,
   }) {
     final text = value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return optional ? null : 'Povinný údaj';
+      return optional || !_submitted ? null : 'Povinný údaj';
     }
 
     final number = _parseNumber(text);
@@ -78,6 +79,10 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
 
     if (integer && int.tryParse(text) == null) {
       return 'Celé minuty';
+    }
+
+    if (max != null && number > max) {
+      return 'Maximum ${max.toStringAsFixed(0)}';
     }
 
     return null;
@@ -139,9 +144,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
       ),
       body: Form(
         key: _formKey,
-        autovalidateMode: _submitted
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -162,7 +165,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
               textCapitalization: TextCapitalization.sentences,
               hintText: 'Chůze',
               validator: (value) {
-                if (value == null || value.trim().isEmpty) {
+                if (_submitted && (value == null || value.trim().isEmpty)) {
                   return 'Zadejte název aktivity';
                 }
                 return null;
@@ -183,7 +186,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     unit: 'kcal',
                     controller: _energy,
                     enabled: !_saving,
-                    validator: (value) => _validateNumber(value),
+                    validator: (value) => _validateNumber(value, max: 9999),
                   ),
                   const Divider(color: AppColors.border, height: 20),
                   AppLabeledInputRow(
@@ -193,7 +196,8 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     controller: _duration,
                     enabled: !_saving,
                     integerOnly: true,
-                    validator: (value) => _validateNumber(value, integer: true),
+                    validator: (value) =>
+                        _validateNumber(value, integer: true, max: 1440),
                   ),
                   const Divider(color: AppColors.border, height: 20),
                   AppLabeledInputRow(
@@ -204,7 +208,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     controller: _distance,
                     enabled: !_saving,
                     validator: (value) =>
-                        _validateNumber(value, optional: true),
+                        _validateNumber(value, optional: true, max: 1000),
                   ),
                 ],
               ),
@@ -216,11 +220,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: Color(0xFFB19A4A),
-                    size: 22,
-                  ),
+                  Icon(Icons.info_outline, color: Color(0xFFB19A4A), size: 22),
                   SizedBox(width: AppSpacing.itemGap),
                   Expanded(
                     child: Text(
