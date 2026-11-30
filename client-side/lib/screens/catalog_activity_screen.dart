@@ -92,13 +92,26 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     super.dispose();
   }
 
+  String _normalizeSearch(String text) {
+    const accented = 'áčďéěíňóřšťúůýž';
+    const normal = 'acdeeinorstuuyz';
+
+    String result = text.toLowerCase().trim();
+
+    for (int i = 0; i < accented.length; i++) {
+      result = result.replaceAll(accented[i], normal[i]);
+    }
+
+    return result;
+  }
+
   List<Activity> get _filteredActivities {
-    final query = _search.text.trim().toLowerCase();
+    final query = _normalizeSearch(_search.text);
 
     if (query.isEmpty) return [];
 
     return _activities
-        .where((activity) => activity.name.toLowerCase().contains(query))
+        .where((activity) => _normalizeSearch(activity.name).contains(query))
         .toList();
   }
 
@@ -111,14 +124,17 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     final activity = _selected;
     final minutes = _minutes;
 
-    if (activity == null || minutes == null || minutes <= 0) {
+    if (activity == null || minutes == null || minutes <= 0 || minutes > 1440) {
       return null;
     }
 
     if (activity.hasDistance && _distance.text.trim().isNotEmpty) {
       final distance = _distanceKm;
 
-      if (distance == null || !distance.isFinite || distance <= 0) {
+      if (distance == null ||
+          !distance.isFinite ||
+          distance <= 0 ||
+          distance > 1000) {
         return null;
       }
     }
@@ -148,7 +164,6 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     if (_saving) return;
 
     setState(() {
-      _submitted = true;
       _saveError = null;
     });
 
@@ -158,6 +173,10 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       });
       return;
     }
+
+    setState(() {
+      _submitted = true;
+    });
 
     if (!_formKey.currentState!.validate()) return;
 
@@ -201,11 +220,12 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     String? value, {
     bool optional = false,
     bool integer = false,
+    double? max,
   }) {
     final text = value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return optional ? null : 'Povinný údaj';
+      return optional || !_submitted ? null : 'Povinný údaj';
     }
 
     final number = double.tryParse(text.replaceAll(',', '.'));
@@ -216,6 +236,10 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
 
     if (integer && int.tryParse(text) == null) {
       return 'Celé minuty';
+    }
+
+    if (max != null && number > max) {
+      return 'Maximum ${max.toStringAsFixed(0)}';
     }
 
     return null;
@@ -238,9 +262,7 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       bodyPadding: EdgeInsets.zero,
       body: Form(
         key: _formKey,
-        autovalidateMode: _submitted
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -360,11 +382,17 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                               enabled: !_saving,
                               integerOnly: true,
                               onChanged: (_) => setState(() {}),
-                              validator: (value) =>
-                                  _validateNumber(value, integer: true),
+                              validator: (value) => _validateNumber(
+                                value,
+                                integer: true,
+                                max: 1440,
+                              ),
                             ),
                             if (_selected!.hasDistance) ...[
-                              const Divider(color: AppColors.border, height: 20),
+                              const Divider(
+                                color: AppColors.border,
+                                height: 20,
+                              ),
                               AppLabeledInputRow(
                                 label: 'Vzdálenost',
                                 subtitle: 'Nepovinné',
@@ -373,10 +401,16 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                                 controller: _distance,
                                 enabled: !_saving,
                                 onChanged: (_) => setState(() {}),
-                                validator: (value) =>
-                                    _validateNumber(value, optional: true),
+                                validator: (value) => _validateNumber(
+                                  value,
+                                  optional: true,
+                                  max: 1000,
+                                ),
                               ),
-                              const Divider(color: AppColors.border, height: 20),
+                              const Divider(
+                                color: AppColors.border,
+                                height: 20,
+                              ),
                               AppKeyValueRow(
                                 label: 'Průměrné tempo',
                                 value: Activity.formatAveragePace(
@@ -423,11 +457,13 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
           ],
         ),
       ),
-      footer: SaveEntryButton(
-        onPressed: _saveActivity,
-        loading: _saving,
-        errorMessage: _saveError,
-      ),
+      footer: _selected == null
+          ? null
+          : SaveEntryButton(
+              onPressed: _saveActivity,
+              loading: _saving,
+              errorMessage: _saveError,
+            ),
     );
   }
 
@@ -481,11 +517,8 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
         AppSpacing.pageHorizontal,
       ),
       itemCount: _filteredActivities.length,
-      separatorBuilder: (_, _) => const Divider(
-        height: 1,
-        thickness: 1,
-        color: AppColors.border,
-      ),
+      separatorBuilder: (_, _) =>
+          const Divider(height: 1, thickness: 1, color: AppColors.border),
       itemBuilder: (context, index) {
         final activity = _filteredActivities[index];
         final sampleKcal = activity
