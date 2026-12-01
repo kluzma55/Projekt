@@ -96,16 +96,31 @@ void main() {
     await tester.pump();
     expect(find.text('47'), findsOneWidget);
 
-    // Rejects invalid characters and only allows digits + single dot
+    // Rejects zero and leading zeros, and strips non-digit characters
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).keyboardType,
+      TextInputType.number,
+    );
+
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        '');
+
+    await tester.enterText(find.byType(TextField), '050');
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        '50');
+
     await tester.enterText(find.byType(TextField), '12.5abc');
     await tester.pump();
     expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        '100');
+        '125');
 
-    await tester.enterText(find.byType(TextField), '12.5');
+    await tester.enterText(find.byType(TextField), '13');
     await tester.pump();
     expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        '12.5');
+        '13');
 
     // Expand nutrition details
     await tester.ensureVisible(find.text('Zobrazit podrobnosti'));
@@ -130,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fakeService.savedEntry, isNotNull);
-    expect(fakeService.savedEntry!.amount, 12.5);
+    expect(fakeService.savedEntry!.amount, 13);
     expect(fakeService.savedEntry!.isFluidIntake, isTrue);
     expect(fakeService.savedEntry!.mealType, DiaryEntry.dinner);
     expect(fakeService.savedEntry!.date, '2026-11-01');
@@ -147,7 +162,7 @@ void main() {
     expect(find.text('Započítat do tekutin'), findsNothing);
   });
 
-  testWidgets('Amount smaller than 0.1 shows warning and blocks save',
+  testWidgets('Zero is blocked on input and empty amount blocks save; 1 succeeds',
       (tester) async {
     final fakeService = _FakeDiaryEntryService();
     await tester.pumpWidget(
@@ -159,16 +174,23 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField), '0.05');
+    await tester.enterText(find.byType(TextField), '0');
     await tester.pump();
-
-    expect(find.text('Minimální množství je 0,1 g.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, '');
 
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
     expect(fakeService.savedEntry, isNull);
-    expect(find.text('Minimální množství je 0,1 g.'), findsNWidgets(2));
+    expect(find.text('Zadejte prosím platné množství.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pump();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(fakeService.savedEntry, isNotNull);
+    expect(fakeService.savedEntry!.amount, 1);
   });
 
   testWidgets('Amount larger than 20000 g shows warning and blocks save',
@@ -183,10 +205,11 @@ void main() {
       ),
     );
 
-    // 6 integer digits are rejected by formatter (keeps previous 100).
+    // Input is capped at 5 digits.
     await tester.enterText(find.byType(TextField), '999999');
     await tester.pump();
-    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, '100');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        '99999');
 
     // 20001 g shows warning and blocks save.
     await tester.enterText(find.byType(TextField), '20001');
@@ -219,7 +242,7 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField), '20000.5');
+    await tester.enterText(find.byType(TextField), '20001');
     await tester.pump();
     expect(find.text('Maximální množství je 20000 ml.'), findsOneWidget);
 
@@ -227,5 +250,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(fakeService.savedEntry, isNull);
     expect(find.text('Maximální množství je 20000 ml.'), findsNWidgets(2));
+  });
+
+  testWidgets('Tapping množství field focuses it and opens number keyboard',
+      (tester) async {
+    final fakeService = _FakeDiaryEntryService();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FoodDetailScreen(
+          food: chicken,
+          diaryEntryService: fakeService,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final fieldFinder = find.byType(TextField);
+    final editableFinder = find.byType(EditableText);
+
+    // Tap center of the field
+    await tester.tap(fieldFinder);
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(editableFinder).focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Tap outside to unfocus
+    await tester.tap(find.text('Množství'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(editableFinder).focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    // Tap on the right edge (unit suffix 'g') of the field
+    final rect = tester.getRect(fieldFinder);
+    await tester.tapAt(Offset(rect.right - 12, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(editableFinder).focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
   });
 }

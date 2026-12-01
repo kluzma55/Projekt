@@ -77,10 +77,8 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   }
 
   static String _formatInputAmount(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-    return value.toString();
+    if (value <= 0) return '';
+    return value.round().toString();
   }
 
   /// Formats a number with Czech decimal comma, trimming trailing zeros.
@@ -94,11 +92,11 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   }
 
   void _onAmountChanged() {
-    final parsed = double.tryParse(_amountController.text.trim());
+    final parsed = int.tryParse(_amountController.text.trim());
     setState(() {
       _error = null;
       if (parsed != null && parsed > 0) {
-        _nutrition = widget.food.nutritionFor(parsed);
+        _nutrition = widget.food.nutritionFor(parsed.toDouble());
       } else {
         _nutrition = widget.food.nutritionFor(0);
       }
@@ -198,10 +196,10 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
 
   String? get _inlineAmountWarning {
     final text = _amountController.text.trim();
-    if (text.isEmpty || text == '0' || text.endsWith('.')) return null;
-    final parsed = double.tryParse(text);
+    if (text.isEmpty) return null;
+    final parsed = int.tryParse(text);
     if (parsed != null && parsed < DiaryEntryService.minAmount) {
-      return 'Minimální množství je 0,1 ${widget.food.unit}.';
+      return 'Minimální množství je 1 ${widget.food.unit}.';
     }
     if (parsed != null && parsed > DiaryEntryService.maxAmount) {
       return 'Maximální množství je 20000 ${widget.food.unit}.';
@@ -214,7 +212,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
       return 'Tuto potravinu již nelze zapsat do deníku.';
     }
     if (errors.contains(DiaryEntryError.invalidAmount)) {
-      return 'Minimální množství je 0,1 ${widget.food.unit}.';
+      return 'Minimální množství je 1 ${widget.food.unit}.';
     }
     if (errors.contains(DiaryEntryError.amountTooLarge)) {
       return 'Maximální množství je 20000 ${widget.food.unit}.';
@@ -366,11 +364,8 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           controller: _amountController,
           focusNode: _amountFocusNode,
           enabled: !_saving,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: false,
-          ),
-          inputFormatters: [DecimalNumberInputFormatter()],
+          keyboardType: TextInputType.number,
+          inputFormatters: [PositiveIntegerInputFormatter()],
           textInputAction: TextInputAction.done,
           suffixText: widget.food.unit,
         ),

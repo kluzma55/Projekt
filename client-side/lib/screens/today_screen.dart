@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../database/user_database.dart';
 import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
@@ -893,9 +892,7 @@ class _DrinkIntakeBottomSheetState extends State<_DrinkIntakeBottomSheet> {
             focusNode: _customFocusNode,
             keyboardType: TextInputType.number,
             inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              FilteringTextInputFormatter.deny(RegExp(r'^0+')),
-              LengthLimitingTextInputFormatter(_maxInputDigits),
+              PositiveIntegerInputFormatter(maxDigits: _maxInputDigits),
             ],
             style: const TextStyle(
               color: AppColors.darkGreen,

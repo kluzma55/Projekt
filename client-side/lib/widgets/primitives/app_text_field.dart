@@ -22,6 +22,29 @@ class DecimalNumberInputFormatter extends TextInputFormatter {
   }
 }
 
+/// Allows only positive integers (digits 0-9, no leading zeros) up to [maxDigits].
+class PositiveIntegerInputFormatter extends TextInputFormatter {
+  final int maxDigits;
+  final TextInputFormatter _digitsOnly = FilteringTextInputFormatter.digitsOnly;
+  final TextInputFormatter _noLeadingZeros =
+      FilteringTextInputFormatter.deny(RegExp(r'^0+'));
+  late final LengthLimitingTextInputFormatter _lengthLimiter;
+
+  PositiveIntegerInputFormatter({this.maxDigits = 5}) {
+    _lengthLimiter = LengthLimitingTextInputFormatter(maxDigits);
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var result = _digitsOnly.formatEditUpdate(oldValue, newValue);
+    result = _noLeadingZeros.formatEditUpdate(oldValue, result);
+    return _lengthLimiter.formatEditUpdate(oldValue, result);
+  }
+}
+
 /// Configurable rounded input field matching the Detail jídla pill style.
 ///
 /// Renders a [TextFormField] so it works both standalone and inside a [Form].

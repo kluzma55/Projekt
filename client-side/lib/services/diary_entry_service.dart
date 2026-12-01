@@ -11,13 +11,13 @@ enum DiaryEntryError {
   /// Selected catalog food is inactive (soft-deleted) and cannot be logged.
   foodInactive,
 
-  /// Amount is below the minimum allowed value (0.1).
+  /// Amount is below the minimum allowed value (1).
   invalidAmount,
 
   /// Amount exceeds the maximum allowed value (20000).
   amountTooLarge,
 
-  /// Amount is not a valid number (contains invalid characters).
+  /// Amount is not a valid whole number (contains invalid characters).
   invalidAmountFormat,
 
   /// Date is not in YYYY-MM-DD format.
@@ -45,7 +45,7 @@ class DiaryEntryValidationResult {
 /// 2. Recalculation of nutritional values by amount
 /// 3. Saving the entry to app.db (DiaryEntry table)
 class DiaryEntryService {
-  static const double minAmount = 0.1;
+  static const double minAmount = 1.0;
   static const double maxAmount = 20000.0;
 
   final UserDatabase _userDb;
@@ -78,7 +78,7 @@ class DiaryEntryService {
       errors.add(DiaryEntryError.foodInactive);
     }
 
-    // 2. Amount validation
+    // 2. Amount validation (whole integers >= 1)
     final parsedAmount = _parseAmount(amountText);
     if (parsedAmount == null) {
       errors.add(DiaryEntryError.invalidAmountFormat);
@@ -200,12 +200,10 @@ class DiaryEntryService {
     );
   }
 
-  /// Attempts to parse text input into a positive number.
-  /// Accepts both comma and dot as decimal separator.
-  /// Returns null on invalid format.
+  /// Attempts to parse text input into a whole integer.
+  /// Returns null on invalid or non-integer format.
   double? _parseAmount(String text) {
-    final cleaned = text.trim().replaceAll(',', '.');
-    return double.tryParse(cleaned);
+    return int.tryParse(text.trim())?.toDouble();
   }
 
   /// Verifies that [date] is in YYYY-MM-DD format and is a valid date.
