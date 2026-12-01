@@ -21,6 +21,7 @@ class FoodDetailScreen extends StatefulWidget {
   final DateTime? createdAt;
   final String initialMealType;
   final double initialAmount;
+  final DiaryEntry? editingEntry;
   final DiaryEntryService? diaryEntryService;
 
   const FoodDetailScreen({
@@ -30,6 +31,7 @@ class FoodDetailScreen extends StatefulWidget {
     this.createdAt,
     this.initialMealType = DiaryEntry.breakfast,
     this.initialAmount = 100,
+    this.editingEntry,
     this.diaryEntryService,
   });
 
@@ -56,15 +58,19 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _isFluidIntake = _isLiquid;
-    _mealType = DiaryEntry.allowedMealTypes.contains(widget.initialMealType)
-        ? widget.initialMealType
+    final editing = widget.editingEntry;
+    _isFluidIntake =
+        editing != null ? (_isLiquid && editing.isFluidIntake) : _isLiquid;
+    final startMealType = editing?.mealType ?? widget.initialMealType;
+    _mealType = DiaryEntry.allowedMealTypes.contains(startMealType)
+        ? startMealType
         : DiaryEntry.breakfast;
+    final startAmount = editing?.amount ?? widget.initialAmount;
     _amountController = TextEditingController(
-      text: _formatInputAmount(widget.initialAmount),
+      text: _formatInputAmount(startAmount),
     );
     _amountFocusNode = FocusNode();
-    _nutrition = widget.food.nutritionFor(widget.initialAmount);
+    _nutrition = widget.food.nutritionFor(startAmount);
     _amountController.addListener(_onAmountChanged);
   }
 
@@ -243,13 +249,22 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     try {
-      final result = await _service.saveEntry(
-        selectedFood: widget.food,
-        amountText: _amountController.text,
-        mealType: _mealType,
-        date: dateStr,
-        isFluidIntake: _isLiquid ? _isFluidIntake : false,
-      );
+      final editing = widget.editingEntry;
+      final result = editing != null
+          ? await _service.updateEntry(
+              existingEntry: editing,
+              selectedFood: widget.food,
+              amountText: _amountController.text,
+              mealType: _mealType,
+              isFluidIntake: _isLiquid ? _isFluidIntake : false,
+            )
+          : await _service.saveEntry(
+              selectedFood: widget.food,
+              amountText: _amountController.text,
+              mealType: _mealType,
+              date: dateStr,
+              isFluidIntake: _isLiquid ? _isFluidIntake : false,
+            );
 
       if (!mounted) return;
 
@@ -275,12 +290,22 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final editing = widget.editingEntry;
+    final headerDate = widget.createdAt ??
+        (editing != null ? DateTime.tryParse(editing.date) : null) ??
+        widget.selectedDate;
+
     return AppFormScaffold(
       header: AppScreenHeader(
         title: 'Zápis jídla',
-        createdAt: widget.createdAt,
-        onBack: () =>
-            Navigator.of(context).popUntil((route) => route.isFirst),
+        createdAt: headerDate,
+        onBack: () {
+          if (editing != null) {
+            Navigator.maybePop(context);
+          } else {
+            Navigator.of(context).popUntil((route) => route.isFirst);
+          }
+        },
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,6 +337,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         onPressed: _save,
         loading: _saving,
         errorMessage: _error,
+        label: editing != null ? 'Uložit změny' : 'Zapsat do deníku',
       ),
     );
   }

@@ -28,7 +28,7 @@ class UserDatabase {
 
     return await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -131,6 +131,20 @@ class UserDatabase {
         });
       }
     }
+    if (oldVersion < 5) {
+      final cols = await db.rawQuery('PRAGMA table_info(DiaryEntry)');
+      final colNames = cols.map((c) => c['name'] as String).toSet();
+      if (!colNames.contains('unit')) {
+        await db.transaction((txn) async {
+          await txn.execute(
+            "ALTER TABLE DiaryEntry ADD COLUMN unit TEXT NOT NULL DEFAULT 'g'",
+          );
+          await txn.execute(
+            "UPDATE DiaryEntry SET unit = 'ml' WHERE is_fluid_intake = 1",
+          );
+        });
+      }
+    }
   }
 // insertion of basic activities into the Activity table (can be modified further)
   Future<void> _seedDefaultActivities(Database db) async {
@@ -219,6 +233,7 @@ await db.execute('''
         meal_id INTEGER,
         food_name TEXT NOT NULL,
         amount REAL NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'g',
         kcal REAL NOT NULL,
         protein_g REAL NOT NULL,
         carbs_g REAL NOT NULL,
@@ -930,5 +945,24 @@ Future<int> insertCustomFood(CustomFood food) async {
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  /// Returns all dates (`YYYY-MM-DD`) in [year]/[month] that contain at least
+  /// one logged food entry, activity log, or positive fluid log.
+  Future<Set<String>> getDatesWithEntriesInMonth(int year, int month) async {
+    final db = await database;
+    final prefix =
+        '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-%';
+    final rows = await db.rawQuery(
+      '''
+      SELECT date FROM DiaryEntry WHERE date LIKE ?
+      UNION
+      SELECT date FROM ActivityLog WHERE date LIKE ?
+      UNION
+      SELECT date FROM WaterLog WHERE date LIKE ? AND amount_ml > 0
+      ''',
+      [prefix, prefix, prefix],
+    );
+    return rows.map((row) => row['date'] as String).toSet();
   }
 }

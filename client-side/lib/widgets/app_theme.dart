@@ -22,6 +22,13 @@ abstract class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      // Centered modal dialog surface and rounded corners (used e.g. by DiaryDatePickerDialog).
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.dialog),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.white,

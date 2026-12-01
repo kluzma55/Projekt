@@ -153,6 +153,60 @@ class DiaryEntryService {
     return DiaryEntryValidationResult(entry: savedEntry, errors: const []);
   }
 
+  /// Validates inputs, recalculates nutritional values, and updates an
+  /// existing [existingEntry] in app.db without creating a new row.
+  Future<DiaryEntryValidationResult> updateEntry({
+    required DiaryEntry existingEntry,
+    required FoodSearchResult selectedFood,
+    required String amountText,
+    required String mealType,
+    bool isFluidIntake = false,
+  }) async {
+    final activeFood = selectedFood.isActive
+        ? selectedFood
+        : FoodSearchResult(
+            id: selectedFood.id,
+            name: selectedFood.name,
+            source: selectedFood.source,
+            kcalPer100: selectedFood.kcalPer100,
+            proteinPer100: selectedFood.proteinPer100,
+            carbsPer100: selectedFood.carbsPer100,
+            fatPer100: selectedFood.fatPer100,
+            sugarsPer100: selectedFood.sugarsPer100,
+            saturatedFatPer100: selectedFood.saturatedFatPer100,
+            fibersPer100: selectedFood.fibersPer100,
+            saltPer100: selectedFood.saltPer100,
+            unit: selectedFood.unit,
+            ean: selectedFood.ean,
+            isActive: true,
+          );
+
+    final validation = validate(
+      selectedFood: activeFood,
+      amountText: amountText,
+      mealType: mealType,
+      date: existingEntry.date,
+      isFluidIntake: isFluidIntake,
+    );
+
+    if (!validation.isValid || validation.entry == null) {
+      return validation;
+    }
+
+    final updatedEntry = validation.entry!.copyWith(
+      id: existingEntry.id,
+      foodId: existingEntry.foodId,
+      customFoodId: existingEntry.customFoodId,
+      mealId: existingEntry.mealId,
+      foodName: existingEntry.foodName,
+      unit: existingEntry.unit,
+      date: existingEntry.date,
+    );
+
+    await _userDb.updateDiaryEntry(updatedEntry);
+    return DiaryEntryValidationResult(entry: updatedEntry, errors: const []);
+  }
+
   // ---------------------------------------------------------------------------
   // Recalculation of nutritional values (for UI preview)
   // ---------------------------------------------------------------------------
@@ -186,6 +240,7 @@ class DiaryEntryService {
       customFoodId: food.source == FoodSource.custom ? food.id : null,
       foodName: food.name,
       amount: amount,
+      unit: food.unit.trim().isNotEmpty ? food.unit.trim() : 'g',
       kcal: nutrition['kcal']!,
       proteinG: nutrition['protein_g']!,
       carbsG: nutrition['carbs_g']!,
