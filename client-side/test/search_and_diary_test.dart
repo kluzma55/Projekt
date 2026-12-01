@@ -419,6 +419,226 @@ void main() {
       expect(await foodSearch.searchCatalogFoods('Neaktivní'), isEmpty);
       expect(await foodSearch.searchByEan('8590000000101'), isEmpty);
     });
+
+    test('searchByName respektuje celkový limit napříč CustomFood a Food',
+        () async {
+      for (int i = 1; i <= 30; i++) {
+        await UserDatabase.instance.insertCustomFood(CustomFood(
+          name: 'Limit položka custom $i',
+          kcalPer100: 100,
+          proteinG: 5,
+          carbsG: 10,
+          fatG: 3,
+        ));
+      }
+      for (int i = 1; i <= 35; i++) {
+        await FoodDatabase.instance.insertFood(Food(
+          id: 800 + i,
+          name: 'Limit položka catalog $i',
+          kcalPer100: 120,
+          proteinG: 6,
+          carbsG: 12,
+          sugarsG: 2,
+          fatG: 4,
+          saturatedFatG: 1,
+          fibersG: 1,
+          saltG: 0.1,
+        ));
+      }
+
+      final combined =
+          await foodSearch.searchByName('Limit položka', limit: 50);
+      expect(combined.length, 50);
+      expect(
+        combined.where((r) => r.source == FoodSource.custom).length,
+        30,
+      );
+      expect(
+        combined.where((r) => r.source == FoodSource.catalog).length,
+        20,
+      );
+
+      final customOnlyCapped =
+          await foodSearch.searchByName('Limit položka', limit: 10);
+      expect(customOnlyCapped.length, 10);
+      expect(
+        customOnlyCapped.every((r) => r.source == FoodSource.custom),
+        isTrue,
+      );
+
+      expect(await foodSearch.searchByName('Limit položka', limit: 0), isEmpty);
+    });
+
+    test('searchByEan hledá pouze přesnou shodu a nevyvolá kolize podřetězců',
+        () async {
+      await FoodDatabase.instance.insertFood(Food(
+        id: 901,
+        ean: '8590000000012',
+        name: 'Přesný EAN katalog',
+        kcalPer100: 100,
+        proteinG: 5,
+        carbsG: 10,
+        sugarsG: 1,
+        fatG: 2,
+        saturatedFatG: 0.5,
+        fibersG: 1,
+        saltG: 0.1,
+      ));
+      await FoodDatabase.instance.insertFood(Food(
+        id: 902,
+        ean: '85900000000129',
+        name: 'Delší EAN katalog',
+        kcalPer100: 110,
+        proteinG: 5,
+        carbsG: 10,
+        sugarsG: 1,
+        fatG: 2,
+        saturatedFatG: 0.5,
+        fibersG: 1,
+        saltG: 0.1,
+      ));
+      await UserDatabase.instance.insertCustomFood(CustomFood(
+        ean: '1234567890123',
+        name: 'Přesný EAN vlastní',
+        kcalPer100: 200,
+        proteinG: 8,
+        carbsG: 20,
+        fatG: 6,
+      ));
+
+      // Substring prefixes/suffixes must not match
+      expect(await foodSearch.searchByEan('859000000001'), isEmpty);
+      expect(await foodSearch.searchByEan('000000012'), isEmpty);
+      expect(await foodSearch.searchByEan('123456'), isEmpty);
+
+      // Exact catalog EAN match returns only the exact record
+      final exactCatalog = await foodSearch.searchByEan('8590000000012');
+      expect(exactCatalog.length, 1);
+      expect(exactCatalog.first.name, 'Přesný EAN katalog');
+
+      // Exact custom EAN match works
+      final exactCustom = await foodSearch.searchByEan('1234567890123');
+      expect(exactCustom.length, 1);
+      expect(exactCustom.first.name, 'Přesný EAN vlastní');
+    });
+
+    test('použije injektované FoodDatabase a UserDatabase místo singletonů',
+        () async {
+      final tempDir = await Directory.systemTemp.createTemp('calc_di_test_');
+      final rawFoodDb = await databaseFactory.openDatabase(
+        p.join(tempDir.path, 'injected_food.db'),
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE Food (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ean TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL,
+                unit TEXT NOT NULL DEFAULT 'g',
+                kcal_per_100 REAL NOT NULL,
+                protein_g REAL NOT NULL,
+                carbs_g REAL NOT NULL,
+                sugars_g REAL NOT NULL,
+                fat_g REAL NOT NULL,
+                saturated_fat_g REAL NOT NULL,
+                fibers_g REAL NOT NULL,
+                salt_g REAL NOT NULL,
+                is_used INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1
+              )
+            ''');
+          },
+        ),
+      );
+      final rawUserDb = await databaseFactory.openDatabase(
+        p.join(tempDir.path, 'injected_user.db'),
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await db.execute('''
+              CREATE TABLE CustomFood (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ean TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL,
+                unit TEXT NOT NULL DEFAULT 'g',
+                kcal_per_100 REAL NOT NULL,
+                protein_g REAL NOT NULL,
+                carbs_g REAL NOT NULL,
+                sugars_g REAL NOT NULL DEFAULT 0,
+                fat_g REAL NOT NULL,
+                saturated_fat_g REAL NOT NULL DEFAULT 0,
+                fibers_g REAL NOT NULL DEFAULT 0,
+                salt_g REAL NOT NULL DEFAULT 0
+              )
+            ''');
+          },
+        ),
+      );
+      addTearDown(() async {
+        await rawFoodDb.close();
+        await rawUserDb.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      await rawFoodDb.insert('Food', {
+        'id': 1,
+        'ean': '7770001112223',
+        'name': 'Injektovaný katalog',
+        'unit': 'g',
+        'kcal_per_100': 150.0,
+        'protein_g': 10.0,
+        'carbs_g': 15.0,
+        'sugars_g': 2.0,
+        'fat_g': 5.0,
+        'saturated_fat_g': 1.0,
+        'fibers_g': 1.0,
+        'salt_g': 0.2,
+        'is_used': 0,
+        'is_active': 1,
+      });
+      await rawUserDb.insert('CustomFood', {
+        'id': 1,
+        'ean': '7770001112224',
+        'name': 'Injektovaný vlastní',
+        'unit': 'g',
+        'kcal_per_100': 210.0,
+        'protein_g': 12.0,
+        'carbs_g': 20.0,
+        'fat_g': 8.0,
+      });
+
+      final injectedSearch = FoodSearchService(
+        foodDatabase: _InjectedFoodDatabase(rawDb: rawFoodDb),
+        userDatabase: _InjectedUserDatabase(rawDb: rawUserDb),
+      );
+
+      // Singleton DBs remain empty, while injected DBs serve all queries.
+      expect(await foodSearch.searchByName('Injektovaný'), isEmpty);
+
+      final combined = await injectedSearch.searchByName('Injektovaný');
+      expect(combined.length, 2);
+      expect(combined.first.source, FoodSource.custom);
+      expect(combined.last.source, FoodSource.catalog);
+
+      final catalogOnly = await injectedSearch.searchCatalogFoods('Injektovaný');
+      expect(catalogOnly.length, 1);
+      expect(catalogOnly.first.name, 'Injektovaný katalog');
+
+      final customOnly = await injectedSearch.searchCustomFoods('Injektovaný');
+      expect(customOnly.length, 1);
+      expect(customOnly.first.name, 'Injektovaný vlastní');
+
+      final byCatalogEan = await injectedSearch.searchByEan('7770001112223');
+      expect(byCatalogEan.length, 1);
+      expect(byCatalogEan.first.name, 'Injektovaný katalog');
+
+      final byCustomEan = await injectedSearch.searchByEan('7770001112224');
+      expect(byCustomEan.length, 1);
+      expect(byCustomEan.first.name, 'Injektovaný vlastní');
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -528,14 +748,36 @@ void main() {
       expect(commaResult.errors, contains(DiaryEntryError.invalidAmountFormat));
     });
 
-    test('vrátí chybu při neplatném datu', () {
-      final result = service.validate(
+    test('vrátí chybu při neplatném datu a odmítne neexistující kalendářní dny', () {
+      for (final invalidDate in const [
+        '27-11-2026', // invalid format
+        '2026-02-31', // February 31 does not exist (DateTime overflow trap)
+        '2026-02-29', // non-leap year
+        '2026-04-31', // April has 30 days
+        '2026-13-01', // month > 12
+        '2026-00-10', // month 0
+        '2026-01-00', // day 0
+      ]) {
+        final result = service.validate(
+          selectedFood: testFood,
+          amountText: '100',
+          mealType: DiaryEntry.breakfast,
+          date: invalidDate,
+        );
+        expect(
+          result.errors,
+          contains(DiaryEntryError.invalidDate),
+          reason: 'Expected invalidDate for $invalidDate',
+        );
+      }
+
+      final leapYearResult = service.validate(
         selectedFood: testFood,
         amountText: '100',
         mealType: DiaryEntry.breakfast,
-        date: '27-11-2026', // invalid format
+        date: '2024-02-29',
       );
-      expect(result.errors, contains(DiaryEntryError.invalidDate));
+      expect(leapYearResult.isValid, isTrue);
     });
 
     test('vrátí chybu při neplatném typu jídla', () {
@@ -739,5 +981,121 @@ void main() {
         isEmpty,
       );
     });
+
+    test('saveEntry používá injektovanou FoodDatabase pro markFoodAsUsed místo singletonu',
+        () async {
+      await FoodDatabase.instance.insertFood(Food(
+        id: 950,
+        name: 'Globální jablko',
+        kcalPer100: 52,
+        proteinG: 0.3,
+        carbsG: 14,
+        sugarsG: 10,
+        fatG: 0.2,
+        saturatedFatG: 0,
+        fibersG: 2.4,
+        saltG: 0,
+        isUsed: false,
+      ));
+
+      final injectedFoodDb = _InjectedFoodDatabase(
+        foodsById: {
+          950: Food(
+            id: 950,
+            name: 'Injektované jablko',
+            kcalPer100: 52,
+            proteinG: 0.3,
+            carbsG: 14,
+            sugarsG: 10,
+            fatG: 0.2,
+            saturatedFatG: 0,
+            fibersG: 2.4,
+            saltG: 0,
+            isActive: true,
+          ),
+        },
+      );
+
+      final injectedService = DiaryEntryService(
+        userDatabase: UserDatabase.instance,
+        foodDatabase: injectedFoodDb,
+      );
+
+      final result = await injectedService.saveEntry(
+        selectedFood: const FoodSearchResult(
+          id: 950,
+          name: 'Injektované jablko',
+          source: FoodSource.catalog,
+          kcalPer100: 52,
+          proteinPer100: 0.3,
+          carbsPer100: 14,
+          fatPer100: 0.2,
+        ),
+        amountText: '100',
+        mealType: DiaryEntry.morningSnack,
+        date: '2026-11-28',
+      );
+
+      expect(result.isValid, isTrue);
+      expect(injectedFoodDb.markedUsedIds, [950]);
+      // Global FoodDatabase.instance must remain untouched.
+      expect((await FoodDatabase.instance.getFoodById(950))?.isUsed, isFalse);
+
+      // Direct insertDiaryEntry with explicit foodDatabase uses injected DB too.
+      final secondInjectedDb = _InjectedFoodDatabase();
+      await UserDatabase.instance.insertDiaryEntry(
+        DiaryEntry(
+          foodId: 950,
+          foodName: 'Přímý zápis',
+          amount: 50,
+          kcal: 26,
+          proteinG: 0.15,
+          carbsG: 7,
+          fatG: 0.1,
+          date: '2026-11-28',
+        ),
+        foodDatabase: secondInjectedDb,
+      );
+      expect(secondInjectedDb.markedUsedIds, [950]);
+      expect((await FoodDatabase.instance.getFoodById(950))?.isUsed, isFalse);
+    });
   });
+}
+
+class _InjectedFoodDatabase implements FoodDatabase {
+  final Database? rawDb;
+  final Map<int, Food> foodsById;
+  final List<int> markedUsedIds = [];
+
+  _InjectedFoodDatabase({
+    this.rawDb,
+    this.foodsById = const {},
+  });
+
+  @override
+  Future<Database> get database async => rawDb!;
+
+  @override
+  Future<Food?> getFoodById(int id) async => foodsById[id];
+
+  @override
+  Future<int> markFoodAsUsed(int foodId, {bool isUsed = true}) async {
+    if (isUsed) markedUsedIds.add(foodId);
+    return 1;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _InjectedUserDatabase implements UserDatabase {
+  final Database rawDb;
+
+  _InjectedUserDatabase({required this.rawDb});
+
+  @override
+  Future<Database> get database async => rawDb;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -402,7 +402,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
             child: Text(
               _inlineAmountWarning!,
               style: const TextStyle(
-                color: Colors.red,
+                color: AppColors.errorRed,
                 fontSize: 12,
               ),
             ),
@@ -429,16 +429,29 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                 ),
               ),
               const SizedBox(width: AppSpacing.smallGap),
-              Text(
-                _formatNumber(_nutrition['kcal'], decimals: 0),
-                style: AppTextStyles.cardTitle,
-              ),
-              const Text(
-                ' kcal',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.darkGreen,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        _formatNumber(_nutrition['kcal'], decimals: 0),
+                        style: AppTextStyles.cardTitle,
+                      ),
+                      const Text(
+                        ' kcal',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.darkGreen,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -533,25 +546,36 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
 
   Widget _macroColumn(String label, double? value) {
     return Expanded(
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.muted,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.muted,
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${_formatNumber(value)} g',
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: AppColors.darkGreen,
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${_formatNumber(value)} g',
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.darkGreen,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

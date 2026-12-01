@@ -106,7 +106,7 @@ class _TodayScreenState extends State<TodayScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
-      showSavedNotification(context, 'Zapsáno do deníku');
+      showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
     }
   }
 

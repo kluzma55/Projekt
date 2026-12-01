@@ -13,7 +13,7 @@ import 'app_colors.dart';
 /// ```dart
 /// final saved = await Navigator.push<DiaryEntry>(...);
 /// if (saved != null && context.mounted) {
-///   showSavedNotification(context, 'Zapsáno do deníku');
+///   showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
 /// }
 ///
 /// // Custom duration (defaults to 3 seconds):

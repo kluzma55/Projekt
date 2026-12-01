@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'database/food_database.dart';
 import 'models/tables/food.dart';
-import 'screens/homepage_placeholder.dart';
+import 'screens/today_screen.dart';
 import 'widgets/app_theme.dart';
 
 Future<void> main() async {
@@ -104,7 +104,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Kalorická kalkulačka',
       theme: AppTheme.light(),
-      home: const HomepagePlaceholder(),
+      home: const TodayScreen(),
     );
   }
 }

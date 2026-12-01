@@ -241,12 +241,16 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
             ),
             const SizedBox(height: AppSpacing.sectionGap),
             const AppTintedBanner(
-              backgroundColor: Color(0xFFEFEBDE),
+              backgroundColor: AppColors.infoBannerBg,
               padding: EdgeInsets.all(14),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.info_outline, color: Color(0xFFB19A4A), size: 22),
+                  Icon(
+                    Icons.info_outline,
+                    color: AppColors.infoBannerAccent,
+                    size: 22,
+                  ),
                   SizedBox(width: AppSpacing.itemGap),
                   Expanded(
                     child: Text(

@@ -213,26 +213,33 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
         borderRadius: const BorderRadius.horizontal(
           right: Radius.circular(AppRadii.pill),
         ),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.qr_code_scanner,
-                size: 20,
-                color: AppColors.darkGreen,
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Skenovat EAN',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 108),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.qr_code_scanner,
+                  size: 20,
                   color: AppColors.darkGreen,
                 ),
-              ),
-            ],
+                SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Skenovat EAN',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.darkGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -328,7 +335,8 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Row(
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         '${_formatKcal(item.kcalPer100)} kcal',

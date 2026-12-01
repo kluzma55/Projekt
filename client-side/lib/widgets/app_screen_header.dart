@@ -136,17 +136,21 @@ class AppScreenHeader extends StatelessWidget {
     );
   }
 
+  static const double _datePillIconSize = 16.0;
+  static const TextStyle _datePillTextStyle = TextStyle(
+    fontSize: 14,
+    color: AppColors.darkGreen,
+    fontWeight: FontWeight.bold,
+  );
+
   static Widget _pillHeightPlaceholder() {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: 0, height: 15),
-          Text(
-            '',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-          ),
+          SizedBox(width: 0, height: _datePillIconSize),
+          Text('', style: _datePillTextStyle),
         ],
       ),
     );
@@ -164,17 +168,13 @@ class AppScreenHeader extends StatelessWidget {
         children: [
           const Icon(
             Icons.calendar_month_outlined,
-            size: 16,
+            size: _datePillIconSize,
             color: AppColors.green,
           ),
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppColors.darkGreen,
-              fontWeight: FontWeight.bold,
-            ),
+            style: _datePillTextStyle,
           ),
         ],
       ),

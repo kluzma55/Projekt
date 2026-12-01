@@ -12,17 +12,12 @@ class AppBottomNavigation extends StatelessWidget {
     this.onTap,
   });
 
-  static const background = AppColors.background;
-  static const green = AppColors.green;
-  static const lightGreen = AppColors.lightGreen;
-  static const borderColor = AppColors.border;
-
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: background,
-        border: Border(top: BorderSide(color: borderColor)),
+        color: AppColors.background,
+        border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
         top: false,
@@ -40,7 +35,7 @@ class AppBottomNavigation extends StatelessWidget {
 
   Widget _navigationItem(IconData icon, String label, int index) {
     final selected = selectedIndex == index;
-    final color = selected ? green : const Color(0xFF858B80);
+    final color = selected ? AppColors.green : AppColors.muted;
 
     return Expanded(
       child: GestureDetector(
@@ -55,7 +50,7 @@ class AppBottomNavigation extends StatelessWidget {
                 width: 58,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: selected ? lightGreen : Colors.transparent,
+                  color: selected ? AppColors.lightGreen : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Icon(icon, color: color, size: 24),

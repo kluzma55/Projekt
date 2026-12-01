@@ -127,19 +127,27 @@ class _FakeUserDatabase implements UserDatabase {
   }
 
   @override
-  Future<Set<String>> getDatesWithEntriesInMonth(int year, int month) async {
+  Future<Set<String>> getDatesWithEntriesInMonth(
+    int year,
+    int month, {
+    DiaryMonthEntryFilter filter = DiaryMonthEntryFilter.all,
+  }) async {
     final prefix =
         '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-';
     final result = <String>{};
-    for (final e in diaryEntries) {
-      if (e.date.startsWith(prefix)) result.add(e.date);
+    if (filter != DiaryMonthEntryFilter.expenditure) {
+      for (final e in diaryEntries) {
+        if (e.date.startsWith(prefix)) result.add(e.date);
+      }
+      for (final entry in pureWaterByDate.entries) {
+        if (entry.key.startsWith(prefix) && entry.value > 0) {
+          result.add(entry.key);
+        }
+      }
     }
-    for (final a in activityLogs) {
-      if (a.date.startsWith(prefix)) result.add(a.date);
-    }
-    for (final entry in pureWaterByDate.entries) {
-      if (entry.key.startsWith(prefix) && entry.value > 0) {
-        result.add(entry.key);
+    if (filter != DiaryMonthEntryFilter.intake) {
+      for (final a in activityLogs) {
+        if (a.date.startsWith(prefix)) result.add(a.date);
       }
     }
     return result;
@@ -658,7 +666,7 @@ void main() {
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Zapsáno do deníku'), findsOneWidget);
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
     expect(find.text('Středa 28. října'), findsOneWidget);
     expect(fakeDb.diaryEntries.length, 1);
     expect(fakeDb.diaryEntries.first.date, '2026-10-28');
@@ -883,8 +891,93 @@ void main() {
     final octDates = await db.getDatesWithEntriesInMonth(2026, 10);
     expect(octDates, {'2026-10-06', '2026-10-14', '2026-10-20'});
 
+    final octIntakeDates = await db.getDatesWithEntriesInMonth(
+      2026,
+      10,
+      filter: DiaryMonthEntryFilter.intake,
+    );
+    expect(octIntakeDates, {'2026-10-06', '2026-10-20'});
+
+    final octExpenditureDates = await db.getDatesWithEntriesInMonth(
+      2026,
+      10,
+      filter: DiaryMonthEntryFilter.expenditure,
+    );
+    expect(octExpenditureDates, {'2026-10-14'});
+
     final sepDates = await db.getDatesWithEntriesInMonth(2026, 9);
     expect(sepDates, {'2026-09-30'});
+  });
+
+  testWidgets(
+      'Calendar dots reflect Intake (food/water) vs Expenditure (activity) tab',
+      (tester) async {
+    setPhoneSurface(tester);
+
+    // Day 26: food + water only (no activity).
+    fakeDb.diaryEntries.add(
+      DiaryEntry(
+        id: 1,
+        foodId: 1,
+        foodName: 'Jablko',
+        amount: 100,
+        kcal: 52,
+        proteinG: 0.3,
+        carbsG: 13.8,
+        fatG: 0.2,
+        mealType: DiaryEntry.breakfast,
+        date: '2026-10-26',
+      ),
+    );
+    // Day 27: water only (no activity).
+    fakeDb.pureWaterByDate['2026-10-27'] = 500;
+    // Day 28: activity only (no food/water).
+    fakeDb.activityLogs.add(
+      ActivityLog(
+        id: 1,
+        activityId: 1,
+        activityName: 'Běh',
+        durationMinutes: 30,
+        burnedKcal: 250,
+        date: '2026-10-28',
+      ),
+    );
+
+    Finder greenDotOnDay(int day) => find.descendant(
+          of: find.byKey(ValueKey('calendar_day_$day')),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).shape == BoxShape.circle &&
+                (w.decoration! as BoxDecoration).color == AppColors.green &&
+                w.constraints?.maxWidth == 4,
+          ),
+        );
+
+    await tester.pumpWidget(createDiaryApp());
+    await tester.pumpAndSettle();
+
+    // Open calendar from Můj denní příjem -> dots on days 26 & 27, not 28.
+    await tester.tap(find.byKey(const ValueKey('diary_calendar_button')));
+    await tester.pumpAndSettle();
+    expect(greenDotOnDay(26), findsOneWidget);
+    expect(greenDotOnDay(27), findsOneWidget);
+    expect(greenDotOnDay(28), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+
+    // Switch to Můj denní výdej and open calendar -> dot on day 28 only.
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Můj denní výdej'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('diary_calendar_button')));
+    await tester.pumpAndSettle();
+    expect(greenDotOnDay(26), findsNothing);
+    expect(greenDotOnDay(27), findsNothing);
+    expect(greenDotOnDay(28), findsOneWidget);
   });
 
   testWidgets(

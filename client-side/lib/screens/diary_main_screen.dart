@@ -96,8 +96,15 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
   }
 
   Future<Set<String>> _loadDatesWithEntriesInMonth(int year, int month) async {
+    final filter = _currentCardPage == 0
+        ? DiaryMonthEntryFilter.intake
+        : DiaryMonthEntryFilter.expenditure;
     try {
-      return await _userDb.getDatesWithEntriesInMonth(year, month);
+      return await _userDb.getDatesWithEntriesInMonth(
+        year,
+        month,
+        filter: filter,
+      );
     } catch (_) {
       return const {};
     }
@@ -173,7 +180,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
-      showSavedNotification(context, 'Zapsáno do deníku');
+      showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
     }
   }
 

@@ -608,7 +608,8 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Row(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             '$sampleKcal kcal',

@@ -30,6 +30,16 @@ class _EmptyFoodSearchService extends FoodSearchService {
       const [];
 }
 
+class _FixedFoodSearchService extends FoodSearchService {
+  final List<FoodSearchResult> results;
+
+  _FixedFoodSearchService(this.results);
+
+  @override
+  Future<List<FoodSearchResult>> searchByName(String query, {int? limit}) async =>
+      results;
+}
+
 class _FakeActivityDatabase implements UserDatabase {
   final List<Activity> activities;
 
@@ -519,5 +529,149 @@ void main() {
     final bannerRect = tester.getRect(find.byType(AppTintedBanner));
     expect(bannerRect.top - tabsRect.bottom, closeTo(searchRect.top - tabsRect.bottom, 1.0));
     expect(find.text('Aktivita · podrobnosti'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AppScreenHeader height stays consistent and search/detail rows scale without overflow at 320px width with 1.8x font scale',
+      (tester) async {
+    // 1. AppScreenHeader(showDates: true) vs (showDates: false) height match at 1.4x scale on standard phone width.
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
+          child: Scaffold(
+            body: Column(
+              children: [
+                AppScreenHeader(
+                  key: const ValueKey('header_with_date'),
+                  title: 'Jídlo',
+                  createdAt: DateTime(2026, 11, 1),
+                  showDates: true,
+                ),
+                const AppScreenHeader(
+                  key: ValueKey('header_no_date'),
+                  title: 'Jídlo',
+                  showDates: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final withDateHeight =
+        tester.getSize(find.byKey(const ValueKey('header_with_date'))).height;
+    final noDateHeight =
+        tester.getSize(find.byKey(const ValueKey('header_no_date'))).height;
+    expect(noDateHeight, closeTo(withDateHeight, 0.5));
+
+    setNarrowHighScaleSurface(tester);
+
+    // 2. AppScreenHeader renders cleanly at 320px with 1.8x text scale without overflow.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+          child: Scaffold(
+            body: Column(
+              children: [
+                AppScreenHeader(
+                  title: 'Zápis jídla',
+                  createdAt: DateTime(2026, 11, 1),
+                  showDates: true,
+                ),
+                const AppScreenHeader(
+                  title: 'Hledat jídlo',
+                  showDates: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 3. FoodDetailScreen with huge kcal and 1.8x text scale renders without overflow.
+    const highKcalFood = FoodSearchResult(
+      id: 1,
+      name: 'Vysokokalorická potravina s dlouhým názvem',
+      unit: 'g',
+      source: FoodSource.catalog,
+      kcalPer100: 9999,
+      proteinPer100: 123.4,
+      carbsPer100: 567.8,
+      fatPer100: 89.1,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.8)),
+          child: FoodDetailScreen(
+            food: highKcalFood,
+            initialAmount: 20000,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Energie'), findsOneWidget);
+    expect(find.text('Bílkoviny'), findsOneWidget);
+
+    // 3. FoodSearchScreen result tile with long unit & large kcal renders without overflow.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+          child: FoodSearchScreen(
+            foodSearchService: _FixedFoodSearchService(const [highKcalFood]),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Vysoko');
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    expect(find.text('9999 kcal'), findsOneWidget);
+
+    // 4. CatalogActivityScreen result tile at 1.8x text scale renders without overflow.
+    final fakeDb = _FakeActivityDatabase([
+      Activity(
+        id: 1,
+        name: 'Intenzivní vytrvalostní běh',
+        kcalPerHourPerKg: 15.0,
+        hasDistance: true,
+      ),
+    ]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+          child: CatalogActivityScreen(
+            userDatabase: fakeDb,
+            onSave: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'běh');
+    await tester.pumpAndSettle();
+    expect(find.text(' / 30 min'), findsOneWidget);
   });
 }

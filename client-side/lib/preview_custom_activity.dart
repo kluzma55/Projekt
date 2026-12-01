@@ -1,3 +1,4 @@
+import 'widgets/app_colors.dart';
 import 'widgets/saved_notification.dart';
 
 import 'package:flutter/material.dart';
@@ -31,8 +32,6 @@ class _PreviewDiaryState extends State<PreviewDiary> {
       '${_selectedDate.year}-'
       '${_selectedDate.month.toString().padLeft(2, '0')}-'
       '${_selectedDate.day.toString().padLeft(2, '0')}';
-
-  static const green = Color(0xFF35634B);
 
   @override
   void initState() {
@@ -117,7 +116,7 @@ class _PreviewDiaryState extends State<PreviewDiary> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7EF),
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Stack(
           children: [
@@ -130,7 +129,7 @@ class _PreviewDiaryState extends State<PreviewDiary> {
                   style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF233B2D),
+                    color: AppColors.darkGreen,
                   ),
                 ),
 
@@ -145,7 +144,7 @@ class _PreviewDiaryState extends State<PreviewDiary> {
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: green,
+                    color: AppColors.green,
                   ),
                 ),
 
@@ -156,8 +155,8 @@ class _PreviewDiaryState extends State<PreviewDiary> {
                   icon: const Icon(Icons.add),
                   label: const Text('Přidat aktivitu'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: green,
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.green,
+                    foregroundColor: AppColors.white,
                   ),
                 ),
 
@@ -165,9 +164,12 @@ class _PreviewDiaryState extends State<PreviewDiary> {
 
                 for (final activity in _activities)
                   Card(
-                    color: Colors.white,
+                    color: AppColors.white,
                     child: ListTile(
-                      leading: const Icon(Icons.directions_walk, color: green),
+                      leading: const Icon(
+                        Icons.directions_walk,
+                        color: AppColors.green,
+                      ),
                       title: Text(activity.activityName),
                       subtitle: Text('${activity.durationMinutes} min'),
                       trailing: Text(

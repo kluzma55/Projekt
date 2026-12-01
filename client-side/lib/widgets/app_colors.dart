@@ -81,4 +81,28 @@ abstract class AppColors {
   /// Soft red background shown during a swipe-to-delete gesture before reaching
   /// the commit threshold. Used in [AppSwipeToDelete].
   static const deleteSoftRed = Color(0xFFF6D5D5);
+
+  /// High-contrast dark charcoal-green for key numeric values and headings
+  /// inside [DailySummaryCard] and progress rings.
+  static const summaryText = Color(0xFF1F2B24);
+
+  /// Muted sage-gray for secondary labels and legends inside [DailySummaryCard]
+  /// and progress rings.
+  static const summaryMuted = Color(0xFF5A665E);
+
+  /// Soft muted text for goal denominators in macro progress bars.
+  static const summaryGoalMuted = Color(0xFF6E7A72);
+
+  /// Unfilled circular progress ring track in [IntakeRingsWidget] and
+  /// [ExpenditureRingWidget].
+  static const ringTrack = Color(0xFFD9DFD2);
+
+  /// Warm cream fill for informational callout banners (e.g., [CustomActivityScreen]).
+  static const infoBannerBg = Color(0xFFEFEBDE);
+
+  /// Warm gold icon accent for informational callout banners.
+  static const infoBannerAccent = Color(0xFFB19A4A);
+
+  /// Inline validation and save error message color.
+  static const errorRed = Colors.red;
 }

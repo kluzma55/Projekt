@@ -685,7 +685,7 @@ void main() {
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Zapsáno do deníku'), findsOneWidget);
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
 
     // 2. Catalog activity flow
     await tester.tap(find.text('Zapsat aktivity'));

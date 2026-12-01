@@ -64,7 +64,7 @@ class SaveEntryButton extends StatelessWidget {
                   if (errorMessage != null) ...[
                     Text(
                       errorMessage!,
-                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                      style: const TextStyle(color: AppColors.errorRed, fontSize: 13),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
@@ -76,7 +76,7 @@ class SaveEntryButton extends StatelessWidget {
                       onPressed: loading ? null : onPressed,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.green,
-                        foregroundColor: Colors.white,
+                        foregroundColor: AppColors.white,
                         disabledBackgroundColor:
                             AppColors.green.withValues(alpha: 0.6),
                         elevation: 0,
@@ -90,7 +90,7 @@ class SaveEntryButton extends StatelessWidget {
                               height: 22,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
-                                color: Colors.white,
+                                color: AppColors.white,
                               ),
                             )
                           : Text(

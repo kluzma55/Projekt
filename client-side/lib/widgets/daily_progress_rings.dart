@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// Dvojitý soustředný kruh pro denní příjem (kalorie + tekutiny)
+import 'app_colors.dart';
+
+/// Concentric dual ring for daily intake (calories + fluids).
 class IntakeRingsWidget extends StatelessWidget {
   final double eatenKcal;
   final double goalKcal;
@@ -70,7 +72,7 @@ class IntakeRingsWidget extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF1F2B24),
+                  color: AppColors.summaryText,
                   height: 1.1,
                 ),
               ),
@@ -78,7 +80,7 @@ class IntakeRingsWidget extends StatelessWidget {
                 'kcal zbývá',
                 style: TextStyle(
                   fontSize: 10,
-                  color: Color(0xFF5A665E),
+                  color: AppColors.summaryMuted,
                 ),
               ),
             ],
@@ -105,19 +107,19 @@ class _IntakeRingsPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     const startAngle = -math.pi / 2;
 
-    // 1. Vnější kruh (Kalorie)
+    // 1. Outer ring (Calories)
     const outerStroke = 8.5;
     final outerRadius = (size.width - outerStroke) / 2;
     final outerRect = Rect.fromCircle(center: center, radius: outerRadius);
 
     final trackPaint = Paint()
-      ..color = const Color(0xFFD9DFD2)
+      ..color = AppColors.ringTrack
       ..style = PaintingStyle.stroke
       ..strokeWidth = outerStroke
       ..strokeCap = StrokeCap.round;
 
     final kcalPaint = Paint()
-      ..color = const Color(0xFF35634B)
+      ..color = AppColors.green
       ..style = PaintingStyle.stroke
       ..strokeWidth = outerStroke
       ..strokeCap = StrokeCap.round;
@@ -127,25 +129,25 @@ class _IntakeRingsPainter extends CustomPainter {
       canvas.drawArc(outerRect, startAngle, 2 * math.pi * kcalProgress, false, kcalPaint);
     }
 
-    // 2. Vnitřní kruh (Tekutiny: voda + ostatní)
+    // 2. Inner ring (Fluids: water + other drinks)
     const innerStroke = 7.5;
     final innerRadius = outerRadius - 14;
     final innerRect = Rect.fromCircle(center: center, radius: innerRadius);
 
     final innerTrackPaint = Paint()
-      ..color = const Color(0xFFD9DFD2)
+      ..color = AppColors.ringTrack
       ..style = PaintingStyle.stroke
       ..strokeWidth = innerStroke
       ..strokeCap = StrokeCap.round;
 
     final waterPaint = Paint()
-      ..color = const Color(0xFF4B90D6)
+      ..color = AppColors.waterBlue
       ..style = PaintingStyle.stroke
       ..strokeWidth = innerStroke
       ..strokeCap = StrokeCap.butt;
 
     final otherPaint = Paint()
-      ..color = const Color(0xFF7EC2F3)
+      ..color = AppColors.lightBlue
       ..style = PaintingStyle.stroke
       ..strokeWidth = innerStroke
       ..strokeCap = StrokeCap.butt;
@@ -171,7 +173,7 @@ class _IntakeRingsPainter extends CustomPainter {
       oldDelegate.otherProgress != otherProgress;
 }
 
-/// Dvoubarevný kruh pro denní výdej (bazální metabolismus + aktivity)
+/// Dual-color ring for daily expenditure (basal metabolism + activities).
 class ExpenditureRingWidget extends StatelessWidget {
   final double basalKcal;
   final double activityKcal;
@@ -206,7 +208,7 @@ class ExpenditureRingWidget extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF1F2B24),
+                  color: AppColors.summaryText,
                   height: 1.1,
                 ),
               ),
@@ -214,7 +216,7 @@ class ExpenditureRingWidget extends StatelessWidget {
                 'kcal zbývá',
                 style: TextStyle(
                   fontSize: 10,
-                  color: Color(0xFF5A665E),
+                  color: AppColors.summaryMuted,
                 ),
               ),
             ],
@@ -243,18 +245,18 @@ class _ExpenditureRingPainter extends CustomPainter {
     const startAngle = -math.pi / 2;
 
     final trackPaint = Paint()
-      ..color = const Color(0xFFD9DFD2)
+      ..color = AppColors.ringTrack
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
 
     final basalPaint = Paint()
-      ..color = const Color(0xFFB78B3A)
+      ..color = AppColors.activityAmber
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.butt;
 
     final activityPaint = Paint()
-      ..color = const Color(0xFFA8474F)
+      ..color = AppColors.activityRed
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.butt;

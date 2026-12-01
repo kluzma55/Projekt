@@ -28,9 +28,16 @@ import 'search_service.dart';
 /// ```
 class FoodSearchService {
   final SearchService _searchService;
+  final FoodDatabase _foodDb;
+  final UserDatabase _userDb;
 
-  FoodSearchService({SearchService? searchService})
-      : _searchService = searchService ?? SearchService();
+  FoodSearchService({
+    SearchService? searchService,
+    FoodDatabase? foodDatabase,
+    UserDatabase? userDatabase,
+  })  : _searchService = searchService ?? SearchService(),
+        _foodDb = foodDatabase ?? FoodDatabase.instance,
+        _userDb = userDatabase ?? UserDatabase.instance;
 
   // ---------------------------------------------------------------------------
   // Public API
@@ -49,8 +56,13 @@ class FoodSearchService {
     String query, {
     int? limit,
   }) async {
+    if (limit != null && limit <= 0) return [];
     final sources = await _buildNameSources(limit: limit);
-    return _searchService.search<FoodSearchResult>(query, sources);
+    return _searchService.search<FoodSearchResult>(
+      query,
+      sources,
+      limit: limit,
+    );
   }
 
   /// Searches only in catalog (food.db → Food).
@@ -109,7 +121,7 @@ class FoodSearchService {
   Future<SearchSource<FoodSearchResult>> _buildCatalogSource({
     int? limit,
   }) async {
-    final db = await FoodDatabase.instance.database;
+    final db = await _foodDb.database;
     return SearchSource<FoodSearchResult>(
       database: db,
       tableName: 'Food',
@@ -124,7 +136,7 @@ class FoodSearchService {
   Future<SearchSource<FoodSearchResult>> _buildCustomSource({
     int? limit,
   }) async {
-    final db = await UserDatabase.instance.database;
+    final db = await _userDb.database;
     return SearchSource<FoodSearchResult>(
       database: db,
       tableName: 'CustomFood',
@@ -145,14 +157,15 @@ class FoodSearchService {
   }
 
   Future<List<SearchSource<FoodSearchResult>>> _buildEanSources() async {
-    final foodDb = await FoodDatabase.instance.database;
-    final userDb = await UserDatabase.instance.database;
+    final foodDb = await _foodDb.database;
+    final userDb = await _userDb.database;
 
     return [
       SearchSource<FoodSearchResult>(
         database: userDb,
         tableName: 'CustomFood',
         searchColumns: const ['ean'],
+        exactMatch: true,
         orderBy: 'name ASC',
         limit: 1,
         fromRow: (row) => _rowToResult(row, FoodSource.custom),
@@ -161,6 +174,7 @@ class FoodSearchService {
         database: foodDb,
         tableName: 'Food',
         searchColumns: const ['ean'],
+        exactMatch: true,
         additionalWhere: 'is_active = 1',
         orderBy: 'name ASC',
         limit: 1,

@@ -524,7 +524,11 @@ Future<int> insertCustomFood(CustomFood food) async {
     }
   }
 
-  Future<int> insertDiaryEntry(DiaryEntry entry) async {
+  Future<int> insertDiaryEntry(
+    DiaryEntry entry, {
+    FoodDatabase? foodDatabase,
+    bool markFoodUsed = true,
+  }) async {
     final db = await database;
     final id = await db.transaction((txn) async {
       final insertedId = await txn.insert('DiaryEntry', entry.toMap());
@@ -535,9 +539,10 @@ Future<int> insertCustomFood(CustomFood food) async {
     });
     // Marks the food in food.db as used (only for foods from the catalog).
     // Best-effort: failure on food.db must not fail an already-saved diary entry.
-    if (entry.customFoodId == null && entry.foodId > 0) {
+    if (markFoodUsed && entry.customFoodId == null && entry.foodId > 0) {
       try {
-        await FoodDatabase.instance.markFoodAsUsed(entry.foodId, isUsed: true);
+        await (foodDatabase ?? FoodDatabase.instance)
+            .markFoodAsUsed(entry.foodId, isUsed: true);
       } catch (_) {}
     }
     return id;
@@ -947,22 +952,39 @@ Future<int> insertCustomFood(CustomFood food) async {
     );
   }
 
-  /// Returns all dates (`YYYY-MM-DD`) in [year]/[month] that contain at least
-  /// one logged food entry, activity log, or positive fluid log.
-  Future<Set<String>> getDatesWithEntriesInMonth(int year, int month) async {
+  /// Returns all dates (`YYYY-MM-DD`) in [year]/[month] matching [filter]:
+  /// - [DiaryMonthEntryFilter.all]: any food entry, activity log, or positive fluid log.
+  /// - [DiaryMonthEntryFilter.intake]: food entries or positive fluid logs only.
+  /// - [DiaryMonthEntryFilter.expenditure]: activity logs only.
+  Future<Set<String>> getDatesWithEntriesInMonth(
+    int year,
+    int month, {
+    DiaryMonthEntryFilter filter = DiaryMonthEntryFilter.all,
+  }) async {
     final db = await database;
     final prefix =
         '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-%';
+
+    final queries = <String>[
+      if (filter != DiaryMonthEntryFilter.expenditure) ...[
+        'SELECT date FROM DiaryEntry WHERE date LIKE ?',
+        'SELECT date FROM WaterLog WHERE date LIKE ? AND amount_ml > 0',
+      ],
+      if (filter != DiaryMonthEntryFilter.intake)
+        'SELECT date FROM ActivityLog WHERE date LIKE ?',
+    ];
+
     final rows = await db.rawQuery(
-      '''
-      SELECT date FROM DiaryEntry WHERE date LIKE ?
-      UNION
-      SELECT date FROM ActivityLog WHERE date LIKE ?
-      UNION
-      SELECT date FROM WaterLog WHERE date LIKE ? AND amount_ml > 0
-      ''',
-      [prefix, prefix, prefix],
+      queries.join('\nUNION\n'),
+      List<String>.filled(queries.length, prefix),
     );
     return rows.map((row) => row['date'] as String).toSet();
   }
+}
+
+/// Filters which diary records produce calendar indicator dots for a month.
+enum DiaryMonthEntryFilter {
+  all,
+  intake,
+  expenditure,
 }

@@ -147,7 +147,18 @@ class DiaryEntryService {
       }
     }
 
-    final id = await _userDb.insertDiaryEntry(validation.entry!);
+    final id = await _userDb.insertDiaryEntry(
+      validation.entry!,
+      markFoodUsed: false,
+    );
+    if (selectedFood != null &&
+        selectedFood.source == FoodSource.catalog &&
+        selectedFood.id > 0) {
+      // Best-effort: failure on food.db must not fail an already-saved diary entry.
+      try {
+        await _foodDb.markFoodAsUsed(selectedFood.id, isUsed: true);
+      } catch (_) {}
+    }
     final savedEntry = validation.entry!.copyWith(id: id);
 
     return DiaryEntryValidationResult(entry: savedEntry, errors: const []);
@@ -261,15 +272,16 @@ class DiaryEntryService {
     return int.tryParse(text.trim())?.toDouble();
   }
 
-  /// Verifies that [date] is in YYYY-MM-DD format and is a valid date.
+  /// Verifies that [date] is in YYYY-MM-DD format and is a valid calendar date.
   bool _isValidDate(String date) {
     final regex = RegExp(r'^\d{4}-\d{2}-\d{2}$');
     if (!regex.hasMatch(date)) return false;
-    try {
-      DateTime.parse(date);
-      return true;
-    } catch (_) {
-      return false;
-    }
+    final parts = date.split('-');
+    final year = int.parse(parts[0]);
+    final month = int.parse(parts[1]);
+    final day = int.parse(parts[2]);
+    if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+    final parsed = DateTime(year, month, day);
+    return parsed.year == year && parsed.month == month && parsed.day == day;
   }
 }

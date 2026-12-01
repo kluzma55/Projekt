@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'app_tokens.dart';
-import 'bottom_navigation.dart';
 import 'daily_progress_rings.dart';
 import 'primitives/app_equal_row.dart';
 
@@ -245,7 +244,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
             details: [
               const Text(
                 'Snědeno',
-                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+                style: TextStyle(fontSize: 13, color: AppColors.summaryMuted),
               ),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -253,7 +252,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
                 child: RichText(
                   maxLines: 1,
                   text: TextSpan(
-                    style: const TextStyle(color: Color(0xFF1F2B24)),
+                    style: const TextStyle(color: AppColors.summaryText),
                     children: [
                       TextSpan(
                         text: '${widget.eatenKcal.round()} ',
@@ -273,7 +272,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
               const SizedBox(height: 10),
               const Text(
                 'Tekutiny',
-                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+                style: TextStyle(fontSize: 13, color: AppColors.summaryMuted),
               ),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -281,7 +280,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
                 child: RichText(
                   maxLines: 1,
                   text: TextSpan(
-                    style: const TextStyle(color: Color(0xFF1F2B24)),
+                    style: const TextStyle(color: AppColors.summaryText),
                     children: [
                       TextSpan(
                         text: '$totalDrinksMl ',
@@ -326,7 +325,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
                 label: 'Bílkoviny',
                 current: widget.proteinGrams,
                 goal: widget.proteinGoal,
-                color: AppBottomNavigation.green,
+                color: AppColors.green,
               ),
               _MacroBar(
                 label: 'Sacharidy',
@@ -365,7 +364,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
             details: [
               const Text(
                 'Celkový výdej',
-                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+                style: TextStyle(fontSize: 13, color: AppColors.summaryMuted),
               ),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -376,14 +375,14 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F2B24),
+                    color: AppColors.summaryText,
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               const Text(
                 'Denní cíl',
-                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+                style: TextStyle(fontSize: 13, color: AppColors.summaryMuted),
               ),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -394,7 +393,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF1F2B24),
+                    color: AppColors.summaryText,
                   ),
                 ),
               ),
@@ -574,7 +573,7 @@ class _LegendDot extends StatelessWidget {
             child: Text(
               text,
               maxLines: 1,
-              style: const TextStyle(fontSize: 11, color: Color(0xFF5A665E)),
+              style: const TextStyle(fontSize: 11, color: AppColors.summaryMuted),
             ),
           ),
         ),
@@ -609,7 +608,7 @@ class _MacroBar extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: Color(0xFF5A665E)),
+          style: const TextStyle(fontSize: 12, color: AppColors.summaryMuted),
         ),
         const SizedBox(height: 2),
         FittedBox(
@@ -618,7 +617,7 @@ class _MacroBar extends StatelessWidget {
           child: RichText(
             maxLines: 1,
             text: TextSpan(
-              style: const TextStyle(fontSize: 11, color: Color(0xFF1F2B24)),
+              style: const TextStyle(fontSize: 11, color: AppColors.summaryText),
               children: [
                 TextSpan(
                   text: '${current.round()}',
@@ -626,7 +625,7 @@ class _MacroBar extends StatelessWidget {
                 ),
                 TextSpan(
                   text: ' / ${goal.round()} g',
-                  style: const TextStyle(color: Color(0xFF6E7A72)),
+                  style: const TextStyle(color: AppColors.summaryGoalMuted),
                 ),
               ],
             ),

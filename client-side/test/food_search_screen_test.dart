@@ -1,6 +1,6 @@
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
-import 'package:calculate/screens/homepage_placeholder.dart';
+import 'package:calculate/screens/today_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:calculate/services/food_search_service.dart';
 import 'package:flutter/material.dart';
@@ -93,23 +93,24 @@ void main() {
   ];
 
   testWidgets(
-      'Homepage -> Search starts empty -> types query -> Detail -> Zpět flow',
+      'TodayScreen -> Search starts empty -> types query -> Detail -> Zpět flow',
       (tester) async {
     final fakeSearch = _FakeFoodSearchService(sampleFoods);
     final fakeDiary = _FakeDiaryEntryService();
 
     await tester.pumpWidget(
       MaterialApp(
-        home: HomepagePlaceholder(
+        home: TodayScreen(
           foodSearchService: fakeSearch,
           diaryEntryService: fakeDiary,
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    // 1. Homepage renders "Přidat jídlo"
-    expect(find.text('Přidat jídlo'), findsOneWidget);
-    await tester.tap(find.text('Přidat jídlo'));
+    // 1. TodayScreen renders "Zapsat jídlo"
+    expect(find.text('Zapsat jídlo'), findsOneWidget);
+    await tester.tap(find.text('Zapsat jídlo'));
     await tester.pumpAndSettle();
 
     // 2. Search screen starts empty with dates hidden
@@ -136,10 +137,10 @@ void main() {
     expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
     expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
 
-    // 5. Back button on Detail goes directly back to Homepage
+    // 5. Back button on Detail goes directly back to TodayScreen
     await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
-    expect(find.text('Přidat jídlo'), findsOneWidget);
+    expect(find.text('Zapsat jídlo'), findsOneWidget);
   });
 
   testWidgets('Search screen supports scrolling through many results and saving',
@@ -162,14 +163,15 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: HomepagePlaceholder(
+        home: TodayScreen(
           foodSearchService: fakeSearch,
           diaryEntryService: fakeDiary,
         ),
       ),
     );
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Přidat jídlo'));
+    await tester.tap(find.text('Zapsat jídlo'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'Potravina');
@@ -189,7 +191,7 @@ void main() {
     );
     expect(find.text('Potravina 19'), findsOneWidget);
 
-    // Tap it -> Detail -> Zapsat do deníku -> returns to Homepage
+    // Tap it -> Detail -> Zapsat do deníku -> returns to TodayScreen
     await tester.tap(find.text('Potravina 19'));
     await tester.pumpAndSettle();
 
@@ -198,8 +200,8 @@ void main() {
 
     expect(fakeDiary.savedEntry, isNotNull);
     expect(fakeDiary.savedEntry!.foodName, 'Potravina 19');
-    expect(find.text('Přidat jídlo'), findsOneWidget);
-    expect(find.text('Zapsáno do deníku'), findsOneWidget);
+    expect(find.text('Zapsat jídlo'), findsOneWidget);
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
   });
 }

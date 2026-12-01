@@ -17,9 +17,13 @@ class SearchSource<T> {
   /// Name of the table to search in.
   final String tableName;
 
-  /// Columns to filter by using LIKE (OR condition).
-  /// Most often `['name']`, but can also be `['name', 'ean']`.
+  /// Columns to filter by using LIKE or exact equality (OR condition).
+  /// Most often `['name']`, or `['ean']` with [exactMatch] enabled.
   final List<String> searchColumns;
+
+  /// When true, filters [searchColumns] using exact equality (`col = ?`)
+  /// instead of `LIKE '%query%'`, allowing SQLite to use column indexes.
+  final bool exactMatch;
 
   /// Optional fixed WHERE condition (without parameters) appended
   /// to the search condition using AND.
@@ -47,6 +51,7 @@ class SearchSource<T> {
     required this.database,
     required this.tableName,
     required this.searchColumns,
+    this.exactMatch = false,
     this.additionalWhere,
     this.orderBy = 'name ASC',
     this.limit,
@@ -93,18 +98,32 @@ class SearchService {
   /// of results of type [T].
   ///
   /// - If [query] is an empty string or whitespace, returns all records
-  ///   (according to each source's [limit]).
+  ///   (according to each source's [limit] and the overall [limit]).
+  /// - When [limit] is set, returns at most [limit] items total across all
+  ///   [sources], preserving source order.
   /// - Results are concatenated in the order of sources. If you want different ordering,
   ///   sort the resulting list yourself.
   Future<List<T>> search<T>(
     String query,
-    List<SearchSource<T>> sources,
-  ) async {
+    List<SearchSource<T>> sources, {
+    int? limit,
+  }) async {
+    if (limit != null && limit <= 0) return [];
     final results = <T>[];
     final trimmed = query.trim();
 
     for (final source in sources) {
-      final rows = await _querySource(trimmed, source);
+      final remaining = limit != null ? limit - results.length : null;
+      if (remaining != null && remaining <= 0) break;
+
+      final effectiveLimit = _minLimit(source.limit, remaining);
+      if (effectiveLimit != null && effectiveLimit <= 0) continue;
+
+      final rows = await _querySource(
+        trimmed,
+        source,
+        limitOverride: effectiveLimit,
+      );
       results.addAll(rows.map(source.fromRow));
     }
 
@@ -116,6 +135,7 @@ class SearchService {
     String query,
     SearchSource<T> source,
   ) async {
+    if (source.limit != null && source.limit! <= 0) return [];
     final trimmed = query.trim();
     final rows = await _querySource(trimmed, source);
     return rows.map(source.fromRow).toList();
@@ -125,22 +145,31 @@ class SearchService {
   // Internal methods
   // ---------------------------------------------------------------------------
 
+  static int? _minLimit(int? a, int? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    return a < b ? a : b;
+  }
+
   Future<List<Map<String, dynamic>>> _querySource<T>(
     String trimmedQuery,
-    SearchSource<T> source,
-  ) async {
+    SearchSource<T> source, {
+    int? limitOverride,
+  }) async {
     final whereParts = <String>[];
     final whereArgs = <dynamic>[];
 
     if (trimmedQuery.isNotEmpty) {
-      // Build OR condition for each searchColumn
-      final likeConditions = source.searchColumns
-          .map((col) => '$col LIKE ?')
+      // Build OR condition for each searchColumn.
+      final operator = source.exactMatch ? '=' : 'LIKE';
+      final argValue = source.exactMatch ? trimmedQuery : '%$trimmedQuery%';
+      final conditions = source.searchColumns
+          .map((col) => '$col $operator ?')
           .join(' OR ');
-      whereParts.add('($likeConditions)');
+      whereParts.add('($conditions)');
 
       for (var _ in source.searchColumns) {
-        whereArgs.add('%$trimmedQuery%');
+        whereArgs.add(argValue);
       }
     }
 
@@ -157,7 +186,7 @@ class SearchService {
       where: whereClause,
       whereArgs: whereArgs.isNotEmpty ? whereArgs : null,
       orderBy: source.orderBy,
-      limit: source.limit,
+      limit: limitOverride ?? source.limit,
     );
   }
 }
