@@ -1,0 +1,28 @@
+name: Sync to Google Drive
+
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stáhnout aktuální kód
+        uses: actions/checkout@v4
+
+      - name: Nastavit rclone
+        uses: AnimMouse/setup-rclone@v1
+        with:
+          rclone_config: ${{ secrets.RCLONE_CONF }}
+
+      - name: Synchronizovat složku Projekt na Disk
+        run: |
+          rclone sync ./ gdrive:Projekt \
+            --exclude ".git/**" \
+            --exclude ".github/**" \
+            --exclude "**/build/**" \
+            --exclude "**/.gradle/**" \
+            --exclude "**/node_modules/**" \
+            --delete-excluded
