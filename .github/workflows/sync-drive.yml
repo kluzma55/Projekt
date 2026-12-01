@@ -32,7 +32,6 @@ jobs:
             --exclude "**/build/**" \
             --exclude "**/.gradle/**" \
             --exclude "**/node_modules/**" \
-            --delete-excluded \
-            --tpslimit 4 \
+            --tpslimit 3 \
             --transfers 2 \
-            --checkers 4
+            --checkers 2
