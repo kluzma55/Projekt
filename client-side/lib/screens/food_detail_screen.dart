@@ -278,7 +278,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     return AppFormScaffold(
       header: AppScreenHeader(
         title: 'Zápis jídla',
-        createdAt: widget.createdAt,
+        createdAt: widget.createdAt ?? widget.selectedDate,
         onBack: () =>
             Navigator.of(context).popUntil((route) => route.isFirst),
       ),

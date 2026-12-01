@@ -15,6 +15,10 @@ abstract class AppSpacing {
   /// Vertical gap between major sections.
   static const double sectionGap = 16.0;
 
+  /// Larger vertical gap separating a summary card from primary action rows.
+  /// Used in [TodayScreen] and [DiaryMainScreen].
+  static const double sectionLarge = 22.0;
+
   /// Vertical gap between closely related form controls.
   static const double itemGap = 12.0;
 
@@ -47,10 +51,31 @@ abstract class AppRadii {
 
   /// Corner radius for compact chips, preset buttons, and inner tab pills.
   static const double chip = 14.0;
+
+  /// Corner radius for centered modal dialogs such as the diary calendar picker.
+  /// Used in [AppTheme] and [DiaryDatePickerDialog].
+  static const double dialog = 28.0;
 }
 
 /// Shared typography styles matching Detail jídla across screens.
 abstract class AppTextStyles {
+  /// Large top-level screen title (e.g., "Deník", "Zápis jídla").
+  /// Used in [AppScreenHeader] and [DiaryDateHeader].
+  static const screenTitle = TextStyle(
+    fontSize: 28,
+    fontWeight: FontWeight.bold,
+    color: AppColors.darkGreen,
+    height: 1.05,
+  );
+
+  /// Prominent summary heading above daily progress cards (e.g., "Můj denní příjem").
+  /// Used in [TodayScreen] and [DiaryMainScreen].
+  static const summaryHeading = TextStyle(
+    fontSize: 26,
+    fontWeight: FontWeight.w700,
+    color: AppColors.darkGreen,
+  );
+
   /// Section heading (e.g., "Aktivita · podrobnosti", "Můj denní příjem").
   static const sectionTitle = TextStyle(
     fontSize: 20,

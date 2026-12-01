@@ -1,0 +1,544 @@
+import 'package:flutter/material.dart';
+
+import 'app_colors.dart';
+import 'app_tokens.dart';
+import 'bottom_navigation.dart';
+import 'daily_progress_rings.dart';
+import 'primitives/app_equal_row.dart';
+
+/// Swipeable daily summary card showing Intake (food, fluids, macros) on page 0
+/// and Expenditure (basal metabolism + activities) on page 1.
+///
+/// Reuses [IntakeRingsWidget] and [ExpenditureRingWidget] and adapts its height
+/// dynamically across device sizes and text scaling factors. Used on both
+/// [TodayScreen] and [DiaryMainScreen].
+class DailySummaryCard extends StatefulWidget {
+  final PageController? pageController;
+  final int currentPage;
+  final ValueChanged<int>? onPageChanged;
+
+  final double eatenKcal;
+  final double goalIntakeKcal;
+  final double waterLiters;
+  final double otherDrinksLiters;
+  final double goalLiters;
+
+  final double proteinGrams;
+  final double proteinGoal;
+  final double carbsGrams;
+  final double carbsGoal;
+  final double fatGrams;
+  final double fatGoal;
+
+  final double basalKcal;
+  final double activityKcal;
+  final double goalExpenditureKcal;
+
+  const DailySummaryCard({
+    super.key,
+    this.pageController,
+    required this.currentPage,
+    this.onPageChanged,
+    required this.eatenKcal,
+    required this.goalIntakeKcal,
+    required this.waterLiters,
+    required this.otherDrinksLiters,
+    required this.goalLiters,
+    required this.proteinGrams,
+    required this.proteinGoal,
+    required this.carbsGrams,
+    required this.carbsGoal,
+    required this.fatGrams,
+    required this.fatGoal,
+    required this.basalKcal,
+    required this.activityKcal,
+    required this.goalExpenditureKcal,
+  });
+
+  @override
+  State<DailySummaryCard> createState() => _DailySummaryCardState();
+}
+
+class _DailySummaryCardState extends State<DailySummaryCard> {
+  PageController? _ownedController;
+  final List<double> _cardPageHeights = [220.0, 195.0];
+
+  PageController get _effectiveController =>
+      widget.pageController ?? (_ownedController ??= PageController());
+
+  @override
+  void dispose() {
+    _ownedController?.dispose();
+    super.dispose();
+  }
+
+  void _animateToPage(int index) {
+    _effectiveController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final safePage = widget.currentPage.clamp(0, 1);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.lightGreen,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            height: _cardPageHeights[safePage],
+            child: ClipRect(
+              child: PageView(
+                controller: _effectiveController,
+                onPageChanged: widget.onPageChanged,
+                children: [
+                  _wrapMeasurableCardPage(0, _buildIntakeCardContent()),
+                  _wrapMeasurableCardPage(1, _buildExpenditureCardContent()),
+                ],
+              ),
+            ),
+          ),
+          // Page indicator dots at the bottom of the card.
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(2, (index) {
+                final isActive = safePage == index;
+                return GestureDetector(
+                  onTap: () => _animateToPage(index),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isActive
+                          ? AppColors.green
+                          : AppColors.green.withValues(alpha: 0.28),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _wrapMeasurableCardPage(int pageIndex, Widget child) {
+    return OverflowBox(
+      minHeight: 0,
+      maxHeight: double.infinity,
+      alignment: Alignment.topCenter,
+      child: _HeightReporter(
+        onHeightChanged: (height) {
+          if ((_cardPageHeights[pageIndex] - height).abs() > 0.5 && mounted) {
+            setState(() => _cardPageHeights[pageIndex] = height);
+          }
+        },
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildRingsSummaryRow({
+    required Widget ring,
+    required List<Widget> details,
+  }) {
+    return AppEqualRow(
+      gap: 16,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ring,
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: details,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Page 0: Daily intake (calories, fluids, macronutrients).
+  Widget _buildIntakeCardContent() {
+    final waterMl = (widget.waterLiters * 1000).round();
+    final otherDrinksMl = (widget.otherDrinksLiters * 1000).round();
+    final totalDrinksMl = waterMl + otherDrinksMl;
+    final goalDrinksMl = (widget.goalLiters * 1000).round();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildRingsSummaryRow(
+            ring: IntakeRingsWidget(
+              eatenKcal: widget.eatenKcal,
+              goalKcal: widget.goalIntakeKcal,
+              waterLiters: widget.waterLiters,
+              otherDrinksLiters: widget.otherDrinksLiters,
+              goalLiters: widget.goalLiters,
+            ),
+            details: [
+              const Text(
+                'Snědeno',
+                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: RichText(
+                  maxLines: 1,
+                  text: TextSpan(
+                    style: const TextStyle(color: Color(0xFF1F2B24)),
+                    children: [
+                      TextSpan(
+                        text: '${widget.eatenKcal.round()} ',
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      TextSpan(
+                        text: '/ ${widget.goalIntakeKcal.round()} kcal',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Tekutiny',
+                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: RichText(
+                  maxLines: 1,
+                  text: TextSpan(
+                    style: const TextStyle(color: Color(0xFF1F2B24)),
+                    children: [
+                      TextSpan(
+                        text: '$totalDrinksMl ',
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      TextSpan(
+                        text: '/ $goalDrinksMl ml',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(left: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _LegendDot(
+                      color: AppColors.waterBlue,
+                      text: 'voda $waterMl ml',
+                    ),
+                    const SizedBox(height: 2),
+                    _LegendDot(
+                      color: AppColors.lightBlue,
+                      text: 'ostatní $otherDrinksMl ml',
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          AppEqualRow(
+            gap: AppSpacing.itemGap,
+            children: [
+              _MacroBar(
+                label: 'Bílkoviny',
+                current: widget.proteinGrams,
+                goal: widget.proteinGoal,
+                color: AppBottomNavigation.green,
+              ),
+              _MacroBar(
+                label: 'Sacharidy',
+                current: widget.carbsGrams,
+                goal: widget.carbsGoal,
+                color: AppColors.activityAmber,
+              ),
+              _MacroBar(
+                label: 'Tuky',
+                current: widget.fatGrams,
+                goal: widget.fatGoal,
+                color: AppColors.macroFat,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Page 1: Daily expenditure (basal metabolism + activities).
+  Widget _buildExpenditureCardContent() {
+    final totalExpenditure = widget.basalKcal + widget.activityKcal;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildRingsSummaryRow(
+            ring: ExpenditureRingWidget(
+              basalKcal: widget.basalKcal,
+              activityKcal: widget.activityKcal,
+              goalKcal: widget.goalExpenditureKcal,
+            ),
+            details: [
+              const Text(
+                'Celkový výdej',
+                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${totalExpenditure.round()} kcal',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1F2B24),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Denní cíl',
+                style: TextStyle(fontSize: 13, color: Color(0xFF5A665E)),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${widget.goalExpenditureKcal.round()} kcal',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1F2B24),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          AppEqualRow(
+            gap: AppSpacing.itemGap,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const _LegendDot(
+                    color: AppColors.activityAmber,
+                    text: 'Bazální metabolismus',
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${widget.basalKcal.round()} kcal',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.activityAmber,
+                    ),
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const _LegendDot(
+                    color: AppColors.activityRed,
+                    text: 'Aktivity',
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${widget.activityKcal.round()} kcal',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.activityRed,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final Color color;
+  final String text;
+
+  const _LegendDot({required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              text,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 11, color: Color(0xFF5A665E)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MacroBar extends StatelessWidget {
+  final String label;
+  final double current;
+  final double goal;
+  final Color color;
+
+  const _MacroBar({
+    required this.label,
+    required this.current,
+    required this.goal,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = goal > 0 ? (current / goal).clamp(0.0, 1.0) : 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF5A665E)),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: RichText(
+            maxLines: 1,
+            text: TextSpan(
+              style: const TextStyle(fontSize: 11, color: Color(0xFF1F2B24)),
+              children: [
+                TextSpan(
+                  text: '${current.round()}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                TextSpan(
+                  text: ' / ${goal.round()} g',
+                  style: const TextStyle(color: Color(0xFF6E7A72)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 4,
+            backgroundColor: AppColors.progressTrack,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeightReporter extends StatefulWidget {
+  final ValueChanged<double> onHeightChanged;
+  final Widget child;
+
+  const _HeightReporter({
+    required this.onHeightChanged,
+    required this.child,
+  });
+
+  @override
+  State<_HeightReporter> createState() => _HeightReporterState();
+}
+
+class _HeightReporterState extends State<_HeightReporter> {
+  double? _lastHeight;
+
+  void _scheduleReport() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final height = context.size?.height;
+      if (height == null) return;
+      if (_lastHeight == null || (height - _lastHeight!).abs() > 0.5) {
+        _lastHeight = height;
+        widget.onHeightChanged(height);
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleReport();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HeightReporter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleReport();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
