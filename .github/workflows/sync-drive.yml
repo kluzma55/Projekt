@@ -10,12 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Stáhnout aktuální kód
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Nastavit rclone
-        uses: AnimMouse/setup-rclone@v1
-        with:
-          rclone_config: ${{ secrets.RCLONE_CONF }}
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          sudo apt-get update && sudo apt-get install -y rclone
 
       - name: Synchronizovat složku Projekt na Disk
         run: |
