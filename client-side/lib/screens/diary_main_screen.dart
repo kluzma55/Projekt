@@ -186,13 +186,12 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     await _loadDailyData();
   }
 
-  Future<void> _onAddActivityPressed({bool showCatalog = true}) async {
+  Future<void> _onAddActivityPressed() async {
     final result = await DiaryActionFlows.addActivity(
       context: context,
       userDb: _userDb,
       date: _selectedDate,
       injectedDatabase: widget.userDatabase,
-      initialShowCatalog: showCatalog,
     );
 
     if (!mounted) return;
@@ -372,17 +371,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
             const SizedBox(height: AppSpacing.sectionGap),
             _buildFoodEntriesSection(),
           ] else ...[
-            AppEqualRow(
-              gap: AppSpacing.smallGap,
-              children: [
-                DiaryActionFlows.compactCatalogActivityButton(
-                  onTap: () => _onAddActivityPressed(showCatalog: true),
-                ),
-                DiaryActionFlows.compactCustomActivityButton(
-                  onTap: () => _onAddActivityPressed(showCatalog: false),
-                ),
-              ],
-            ),
+            DiaryActionFlows.compactActivityButton(onTap: _onAddActivityPressed),
             const SizedBox(height: AppSpacing.sectionGap),
             _buildActivitiesSection(),
           ],

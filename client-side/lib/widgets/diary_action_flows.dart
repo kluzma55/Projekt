@@ -105,17 +105,14 @@ abstract class DiaryActionFlows {
 
   /// Opens the catalog/custom activity flow targeting [date] and persists
   /// the resulting [ActivityLog] into [userDb].
-  ///
-  /// Set [initialShowCatalog] to `false` to open directly on [CustomActivityScreen].
   static Future<ActivityLog?> addActivity({
     required BuildContext context,
     required UserDatabase userDb,
     required DateTime date,
     UserDatabase? injectedDatabase,
-    bool initialShowCatalog = true,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    bool showCatalog = initialShowCatalog;
+    bool showCatalog = true;
     return Navigator.push<ActivityLog>(
       context,
       MaterialPageRoute(
@@ -251,26 +248,14 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Builds the compact "Ze seznamu" catalog-activity pill button for expenditure rows.
-  static Widget compactCatalogActivityButton({required VoidCallback? onTap}) {
+  /// Builds the compact "Zapsat aktivitu" pill button for expenditure rows.
+  static Widget compactActivityButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
       icon: Icons.fitness_center,
-      label: 'Ze seznamu',
+      label: 'Zapsat aktivitu',
       backgroundColor: AppColors.activitySoftAmber,
       borderColor: AppColors.activityAmber.withValues(alpha: 0.35),
       accentColor: AppColors.activityAmber,
-      onTap: onTap,
-    );
-  }
-
-  /// Builds the compact "Vlastní" custom-activity pill button for expenditure rows.
-  static Widget compactCustomActivityButton({required VoidCallback? onTap}) {
-    return AppCompactActionPill(
-      icon: Icons.edit_note,
-      label: 'Vlastní',
-      backgroundColor: AppColors.activitySoftRed,
-      borderColor: AppColors.activityRed.withValues(alpha: 0.35),
-      accentColor: AppColors.activityRed,
       onTap: onTap,
     );
   }

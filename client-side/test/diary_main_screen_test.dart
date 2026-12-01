@@ -552,7 +552,7 @@ void main() {
     expect(find.text('±'), findsOneWidget);
     expect(find.text('Zapsat'), findsOneWidget);
     expect(find.text('Vlastní'), findsOneWidget);
-    expect(find.text('Ze seznamu'), findsNothing);
+    expect(find.text('Zapsat aktivitu'), findsNothing);
     expect(find.text('Zapsat aktivity'), findsNothing);
     expect(find.text('Snídaně'), findsOneWidget);
     expect(find.text('Jablko'), findsOneWidget);
@@ -576,25 +576,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ExpenditureRingWidget), findsOneWidget);
-    expect(find.text('Ze seznamu'), findsOneWidget);
-    expect(find.text('Vlastní'), findsOneWidget);
+    expect(find.text('Zapsat aktivitu'), findsOneWidget);
     expect(find.text('Zapsat aktivity'), findsNothing);
     expect(find.text('Voda'), findsNothing);
     expect(find.text('Zapsat'), findsNothing);
+    expect(find.text('Vlastní'), findsNothing);
     expect(tester.getSize(find.byType(DailySummaryCard)).height, intakeCardHeight);
     expect(
       tester.getTopLeft(find.byType(AppCompactActionPill).first).dy,
       intakePillTop,
     );
-
-    final customActivityPill = tester.widget<AppCompactActionPill>(
-      find.ancestor(
-        of: find.text('Vlastní'),
-        matching: find.byType(AppCompactActionPill),
-      ),
-    );
-    expect(customActivityPill.backgroundColor, AppColors.activitySoftRed);
-    expect(customActivityPill.accentColor, AppColors.activityRed);
     expect(find.text('Aktivity'), findsAtLeastNWidgets(1));
     expect(find.text('Běh'), findsOneWidget);
     expect(find.text('30 min · 5 km'), findsOneWidget);
@@ -673,14 +664,14 @@ void main() {
     expect(fakeDb.diaryEntries.first.date, '2026-10-28');
     expect(find.text('Jablko'), findsOneWidget);
 
-    // 3. Switch to Activities card, add catalog activity via "Ze seznamu" -> verify date pill -> saves to 2026-10-28.
+    // 3. Switch to Activities card, add catalog activity via "Zapsat aktivitu" pill -> verify date pill -> saves to 2026-10-28.
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Ze seznamu'));
+    await tester.tap(find.text('Zapsat aktivitu'));
     await tester.pumpAndSettle();
 
-    // CatalogActivityScreen opens directly with 28. říj 2026 date pill.
+    // CatalogActivityScreen opens with 28. říj 2026 date pill.
     expect(find.text('Vyhledat aktivitu'), findsOneWidget);
     expect(find.text('28. říj 2026'), findsOneWidget);
 
@@ -698,8 +689,10 @@ void main() {
     expect(fakeDb.activityLogs.first.date, '2026-10-28');
     expect(find.text('Běh'), findsOneWidget);
 
-    // 4. Tapping "Vlastní" opens CustomActivityScreen directly with 28. říj 2026 date pill.
-    await tester.tap(find.text('Vlastní'));
+    // 4. Custom activity tab date pill also shows 28. říj 2026.
+    await tester.tap(find.text('Zapsat aktivitu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vlastní aktivita'));
     await tester.pumpAndSettle();
     expect(find.text('Název aktivity'), findsOneWidget);
     expect(find.text('28. říj 2026'), findsOneWidget);

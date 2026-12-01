@@ -53,12 +53,9 @@ abstract class AppColors {
   /// activity diary rows. Used in [TodayScreen] and [DiaryMainScreen].
   static const activitySoftAmber = Color(0xFFF1E8D6);
 
-  /// Crimson accent for the activity segment in [ExpenditureRingWidget],
-  /// its legend label, and custom-activity quick actions.
+  /// Crimson accent for the activity segment in [ExpenditureRingWidget] and
+  /// its legend label. Used in [DailySummaryCard].
   static const activityRed = Color(0xFFA8474F);
-
-  /// Soft crimson fill for custom-activity pill buttons on [DiaryMainScreen].
-  static const activitySoftRed = Color(0xFFF3E4E5);
 
   /// Terracotta accent for the fat macro progress bar.
   /// Used in [DailySummaryCard].
