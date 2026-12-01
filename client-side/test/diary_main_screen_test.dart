@@ -15,9 +15,11 @@ import 'package:calculate/screens/diary_main_screen.dart';
 import 'package:calculate/screens/today_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:calculate/services/food_search_service.dart';
+import 'package:calculate/widgets/action_row_button.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/app_theme.dart';
 import 'package:calculate/widgets/daily_progress_rings.dart';
+import 'package:calculate/widgets/daily_summary_card.dart';
 import 'package:calculate/widgets/diary_entry_section_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -565,7 +567,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Jablko'), findsOneWidget);
 
-    // Swipe summary card to Expenditure view (Activities).
+    // Swipe summary card to Expenditure view (Activities); card height and pill position stay aligned.
+    final intakeCardHeight = tester.getSize(find.byType(DailySummaryCard)).height;
+    final intakePillTop =
+        tester.getTopLeft(find.byType(AppCompactActionPill).first).dy;
+
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
     await tester.pumpAndSettle();
 
@@ -575,6 +581,20 @@ void main() {
     expect(find.text('Zapsat aktivity'), findsNothing);
     expect(find.text('Voda'), findsNothing);
     expect(find.text('Zapsat'), findsNothing);
+    expect(tester.getSize(find.byType(DailySummaryCard)).height, intakeCardHeight);
+    expect(
+      tester.getTopLeft(find.byType(AppCompactActionPill).first).dy,
+      intakePillTop,
+    );
+
+    final customActivityPill = tester.widget<AppCompactActionPill>(
+      find.ancestor(
+        of: find.text('Vlastní'),
+        matching: find.byType(AppCompactActionPill),
+      ),
+    );
+    expect(customActivityPill.backgroundColor, AppColors.activitySoftRed);
+    expect(customActivityPill.accentColor, AppColors.activityRed);
     expect(find.text('Aktivity'), findsAtLeastNWidgets(1));
     expect(find.text('Běh'), findsOneWidget);
     expect(find.text('30 min · 5 km'), findsOneWidget);
@@ -592,10 +612,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(basalExplanation), findsNothing);
 
-    // Switch to a day with no entries -> activity empty state is shown.
+    // Switch to a day with no entries -> activity empty state is shown at the same vertical offset across views.
     await tester.tap(find.byKey(const ValueKey('diary_prev_day_button')));
     await tester.pumpAndSettle();
     expect(find.text('Žádné záznamy aktivit'), findsOneWidget);
+    final emptyActivityTop =
+        tester.getTopLeft(find.byType(DiaryEmptyStateCard)).dy;
+
+    await tester.drag(find.byType(PageView), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Žádné záznamy jídla'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(DiaryEmptyStateCard)).dy,
+      emptyActivityTop,
+    );
   });
 
   testWidgets(
@@ -788,9 +818,22 @@ void main() {
     // Ensure the summary card is in view on a short 568px screen, then switch to Expenditure view.
     await tester.ensureVisible(find.byType(PageView));
     await tester.pumpAndSettle();
+    final scaledIntakeHeight =
+        tester.getSize(find.byType(DailySummaryCard)).height;
+    final scaledIntakePillTop =
+        tester.getTopLeft(find.byType(AppCompactActionPill).first).dy;
+
     await tester.drag(find.byType(PageView), const Offset(-200, 0));
     await tester.pumpAndSettle();
     expect(find.text('Můj denní výdej'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(DailySummaryCard)).height,
+      scaledIntakeHeight,
+    );
+    expect(
+      tester.getTopLeft(find.byType(AppCompactActionPill).first).dy,
+      scaledIntakePillTop,
+    );
   });
 
   test('UserDatabase.getDatesWithEntriesInMonth returns unique dates across foods, activities, and water',

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
@@ -61,7 +63,7 @@ class DailySummaryCard extends StatefulWidget {
 
 class _DailySummaryCardState extends State<DailySummaryCard> {
   PageController? _ownedController;
-  final List<double> _cardPageHeights = [220.0, 195.0];
+  final List<double> _cardPageHeights = [205.0, 205.0];
 
   PageController get _effectiveController =>
       widget.pageController ?? (_ownedController ??= PageController());
@@ -80,76 +82,117 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
     );
   }
 
+  void _updatePageHeight(int pageIndex, double height) {
+    if ((_cardPageHeights[pageIndex] - height).abs() > 0.5 && mounted) {
+      setState(() => _cardPageHeights[pageIndex] = height);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final safePage = widget.currentPage.clamp(0, 1);
+    final sharedCardHeight = math.max(_cardPageHeights[0], _cardPageHeights[1]);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.lightGreen,
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            height: _cardPageHeights[safePage],
-            child: ClipRect(
-              child: PageView(
-                controller: _effectiveController,
-                onPageChanged: widget.onPageChanged,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final contentWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+
+        return Container(
+          decoration: BoxDecoration(
+            color: AppColors.lightGreen,
+            borderRadius: BorderRadius.circular(AppRadii.card),
+          ),
+          child: Stack(
+            children: [
+              // Pre-measure both card pages offstage so neither page's first
+              // swipe can alter the shared height and shift widgets below.
+              _buildOffstageProbe(0, contentWidth, _buildIntakeCardContent()),
+              _buildOffstageProbe(
+                1,
+                contentWidth,
+                _buildExpenditureCardContent(includeKeys: false),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _wrapMeasurableCardPage(0, _buildIntakeCardContent()),
-                  _wrapMeasurableCardPage(1, _buildExpenditureCardContent()),
+                  SizedBox(
+                    height: sharedCardHeight,
+                    child: ClipRect(
+                      child: PageView(
+                        controller: _effectiveController,
+                        onPageChanged: widget.onPageChanged,
+                        children: [
+                          _wrapPageViewport(_buildIntakeCardContent()),
+                          _wrapPageViewport(
+                            _buildExpenditureCardContent(includeKeys: true),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Page indicator dots at the bottom of the card.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(2, (index) {
+                        final isActive = safePage == index;
+                        return GestureDetector(
+                          onTap: () => _animateToPage(index),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isActive
+                                  ? AppColors.green
+                                  : AppColors.green.withValues(alpha: 0.28),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
                 ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildOffstageProbe(int pageIndex, double width, Widget child) {
+    return Offstage(
+      offstage: true,
+      child: ExcludeSemantics(
+        child: IgnorePointer(
+          child: UnconstrainedBox(
+            constrainedAxis: Axis.horizontal,
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: width,
+              child: _HeightReporter(
+                onHeightChanged: (height) => _updatePageHeight(pageIndex, height),
+                child: child,
               ),
             ),
           ),
-          // Page indicator dots at the bottom of the card.
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(2, (index) {
-                final isActive = safePage == index;
-                return GestureDetector(
-                  onTap: () => _animateToPage(index),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isActive
-                          ? AppColors.green
-                          : AppColors.green.withValues(alpha: 0.28),
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _wrapMeasurableCardPage(int pageIndex, Widget child) {
+  Widget _wrapPageViewport(Widget child) {
     return OverflowBox(
       minHeight: 0,
       maxHeight: double.infinity,
       alignment: Alignment.topCenter,
-      child: _HeightReporter(
-        onHeightChanged: (height) {
-          if ((_cardPageHeights[pageIndex] - height).abs() > 0.5 && mounted) {
-            setState(() => _cardPageHeights[pageIndex] = height);
-          }
-        },
-        child: child,
-      ),
+      child: child,
     );
   }
 
@@ -305,7 +348,7 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
   }
 
   /// Page 1: Daily expenditure (basal metabolism + activities).
-  Widget _buildExpenditureCardContent() {
+  Widget _buildExpenditureCardContent({bool includeKeys = true}) {
     final totalExpenditure = widget.basalKcal + widget.activityKcal;
 
     return Padding(
@@ -369,7 +412,9 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
                     color: AppColors.activityAmber,
                     text: 'Bazální metabolismus',
                     trailing: InkWell(
-                      key: const ValueKey('basal_metabolism_info_button'),
+                      key: includeKeys
+                          ? const ValueKey('basal_metabolism_info_button')
+                          : null,
                       onTap: () => _showBasalInfoDialog(context),
                       customBorder: const CircleBorder(),
                       child: const Padding(

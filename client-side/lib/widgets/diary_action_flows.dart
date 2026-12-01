@@ -268,9 +268,9 @@ abstract class DiaryActionFlows {
     return AppCompactActionPill(
       icon: Icons.edit_note,
       label: 'Vlastní',
-      backgroundColor: AppColors.lightGreen,
-      borderColor: AppColors.green.withValues(alpha: 0.35),
-      accentColor: AppColors.green,
+      backgroundColor: AppColors.activitySoftRed,
+      borderColor: AppColors.activityRed.withValues(alpha: 0.35),
+      accentColor: AppColors.activityRed,
       onTap: onTap,
     );
   }
