@@ -25,7 +25,14 @@ jobs:
           rclone sync ./ gdrive:Projekt \
             --exclude ".git/**" \
             --exclude ".github/**" \
+            --exclude "**/venv/**" \
+            --exclude "**/.venv/**" \
+            --exclude "**/__pycache__/**" \
+            --exclude "**/.dart_tool/**" \
             --exclude "**/build/**" \
             --exclude "**/.gradle/**" \
             --exclude "**/node_modules/**" \
-            --delete-excluded
+            --delete-excluded \
+            --tpslimit 4 \
+            --transfers 2 \
+            --checkers 4
