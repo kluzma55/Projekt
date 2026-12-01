@@ -13,12 +13,14 @@ import '../widgets/save_entry_button.dart';
 
 class CustomActivityScreen extends StatefulWidget {
   final DateTime? selectedDate;
+  final ActivityLog? editingLog;
   final Future<void> Function(ActivityLog) onSave;
   final VoidCallback? onCatalogActivity;
 
   const CustomActivityScreen({
     super.key,
     this.selectedDate,
+    this.editingLog,
     required this.onSave,
     this.onCatalogActivity,
   });
@@ -43,7 +45,27 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
   @override
   void initState() {
     super.initState();
-    _date = widget.selectedDate ?? DateTime.now();
+    final editing = widget.editingLog;
+    _date = widget.selectedDate ??
+        (editing != null ? DateTime.tryParse(editing.date) : null) ??
+        DateTime.now();
+    if (editing != null) {
+      _name.text = editing.activityName;
+      _energy.text = _formatInputNumber(editing.burnedKcal);
+      if (editing.durationMinutes > 0) {
+        _duration.text = editing.durationMinutes.toString();
+      }
+      if (editing.distanceKm != null) {
+        _distance.text = _formatInputNumber(editing.distanceKm!);
+      }
+    }
+  }
+
+  static String _formatInputNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
   }
 
   @override
@@ -104,13 +126,15 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
       _saveError = null;
     });
 
+    final editing = widget.editingLog;
     final activity = ActivityLog(
+      id: editing?.id,
       activityId: null,
       activityName: _name.text.trim(),
       burnedKcal: _parseNumber(_energy.text)!,
       durationMinutes: int.parse(_duration.text.trim()),
       distanceKm: _parseNumber(_distance.text),
-      date:
+      date: editing?.date ??
           '${_date.year}-'
           '${_date.month.toString().padLeft(2, '0')}-'
           '${_date.day.toString().padLeft(2, '0')}',
@@ -148,15 +172,17 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppSegmentedTabs(
-              tabs: const ['Ze seznamu', 'Vlastní aktivita'],
-              selectedIndex: 1,
-              enabled: !_saving,
-              onChanged: (index) {
-                if (index == 0) widget.onCatalogActivity?.call();
-              },
-            ),
-            const SizedBox(height: AppSpacing.sectionGap),
+            if (widget.editingLog == null || widget.onCatalogActivity != null) ...[
+              AppSegmentedTabs(
+                tabs: const ['Ze seznamu', 'Vlastní aktivita'],
+                selectedIndex: 1,
+                enabled: !_saving,
+                onChanged: (index) {
+                  if (index == 0) widget.onCatalogActivity?.call();
+                },
+              ),
+              const SizedBox(height: AppSpacing.sectionGap),
+            ],
             const Text('Název aktivity', style: AppTextStyles.fieldLabel),
             const SizedBox(height: AppSpacing.smallGap),
             AppTextField(
@@ -244,6 +270,7 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
         onPressed: _saveActivity,
         loading: _saving,
         errorMessage: _saveError,
+        label: widget.editingLog != null ? 'Uložit změny' : 'Zapsat do deníku',
       ),
     );
   }

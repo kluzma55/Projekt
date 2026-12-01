@@ -4,6 +4,7 @@ import 'app_colors.dart';
 import 'app_tokens.dart';
 import 'primitives/app_card.dart';
 import 'primitives/app_search_states.dart';
+import 'primitives/app_swipe_to_delete.dart';
 
 /// Display data for a single row inside [DiaryCollapsibleSectionCard].
 class DiaryEntryItemData {
@@ -12,10 +13,14 @@ class DiaryEntryItemData {
   final String kcalText;
   final String unitLabel;
   final Color kcalColor;
+  final Color? backgroundColor;
   final IconData? leadingIcon;
   final Color? iconBgColor;
   final Color? iconColor;
   final VoidCallback? onTap;
+  final Key? dismissKey;
+  final ConfirmDismissCallback? confirmDismiss;
+  final VoidCallback? onDismissed;
 
   const DiaryEntryItemData({
     required this.title,
@@ -23,10 +28,14 @@ class DiaryEntryItemData {
     required this.kcalText,
     this.unitLabel = 'kcal',
     this.kcalColor = AppColors.green,
+    this.backgroundColor,
     this.leadingIcon,
     this.iconBgColor,
     this.iconColor,
     this.onTap,
+    this.dismissKey,
+    this.confirmDismiss,
+    this.onDismissed,
   });
 }
 
@@ -78,11 +87,11 @@ class _DiaryCollapsibleSectionCardState
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(AppRadii.card),
+        borderRadius: BorderRadius.circular(AppRadii.button),
         border: Border.all(color: AppColors.border, width: 1.0),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.card - 1),
+        borderRadius: BorderRadius.circular(AppRadii.button - 1),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,8 +102,8 @@ class _DiaryCollapsibleSectionCardState
                 onTap: _toggle,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
+                    horizontal: AppSpacing.cardPadding,
+                    vertical: 9,
                   ),
                   child: Row(
                     children: [
@@ -102,7 +111,7 @@ class _DiaryCollapsibleSectionCardState
                         child: Text(
                           widget.title,
                           style: const TextStyle(
-                            fontSize: 20,
+                            fontSize: 17,
                             fontWeight: FontWeight.w700,
                             color: AppColors.darkGreen,
                           ),
@@ -115,7 +124,7 @@ class _DiaryCollapsibleSectionCardState
                             TextSpan(
                               text: '${widget.totalKcalText} ',
                               style: TextStyle(
-                                fontSize: 18,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w700,
                                 color: widget.accentColor,
                               ),
@@ -123,7 +132,7 @@ class _DiaryCollapsibleSectionCardState
                             const TextSpan(
                               text: 'kcal',
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w400,
                                 color: AppColors.muted,
                               ),
@@ -132,14 +141,14 @@ class _DiaryCollapsibleSectionCardState
                         ),
                         maxLines: 1,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       AnimatedRotation(
                         turns: _expanded ? 0.0 : -0.25,
                         duration: const Duration(milliseconds: 180),
                         child: const Icon(
                           Icons.keyboard_arrow_down,
                           color: AppColors.darkGreen,
-                          size: 22,
+                          size: 20,
                         ),
                       ),
                     ],
@@ -177,25 +186,28 @@ class _DiaryEntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rowContent = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.cardPadding,
+        vertical: 10,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (item.leadingIcon != null) ...[
             Container(
-              width: 34,
-              height: 34,
+              width: 21,
+              height: 21,
               decoration: BoxDecoration(
                 color: item.iconBgColor ?? AppColors.activitySoftAmber,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 item.leadingIcon,
-                size: 18,
+                size: 13,
                 color: item.iconColor ?? AppColors.activityAmber,
               ),
             ),
-            const SizedBox(width: AppSpacing.itemGap),
+            const SizedBox(width: 8),
           ],
           Expanded(
             child: Wrap(
@@ -206,7 +218,7 @@ class _DiaryEntryRow extends StatelessWidget {
                 Text(
                   item.title,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: AppColors.darkGreen,
                   ),
@@ -214,7 +226,7 @@ class _DiaryEntryRow extends StatelessWidget {
                 Text(
                   item.subtitle,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     color: AppColors.muted,
                   ),
                 ),
@@ -228,7 +240,7 @@ class _DiaryEntryRow extends StatelessWidget {
                 TextSpan(
                   text: '${item.kcalText} ',
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: item.kcalColor,
                   ),
@@ -236,7 +248,7 @@ class _DiaryEntryRow extends StatelessWidget {
                 TextSpan(
                   text: item.unitLabel,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 13,
                     fontWeight: FontWeight.w400,
                     color: AppColors.muted,
                   ),
@@ -249,11 +261,28 @@ class _DiaryEntryRow extends StatelessWidget {
       ),
     );
 
-    if (item.onTap == null) return rowContent;
+    final rowColor = item.backgroundColor ?? AppColors.cardBg;
+    final interactiveRow = item.onTap == null
+        ? rowContent
+        : InkWell(
+            onTap: item.onTap,
+            child: rowContent,
+          );
 
-    return InkWell(
-      onTap: item.onTap,
-      child: rowContent,
+    if (item.dismissKey == null ||
+        (item.onDismissed == null && item.confirmDismiss == null)) {
+      return Material(
+        color: rowColor,
+        child: interactiveRow,
+      );
+    }
+
+    return AppSwipeToDelete(
+      dismissKey: item.dismissKey!,
+      backgroundColor: rowColor,
+      confirmDismiss: item.confirmDismiss,
+      onDismissed: item.onDismissed,
+      child: interactiveRow,
     );
   }
 }

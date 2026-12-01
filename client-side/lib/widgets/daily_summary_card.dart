@@ -365,9 +365,23 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const _LegendDot(
+                  _LegendDot(
                     color: AppColors.activityAmber,
                     text: 'Bazální metabolismus',
+                    trailing: InkWell(
+                      key: const ValueKey('basal_metabolism_info_button'),
+                      onTap: () => _showBasalInfoDialog(context),
+                      customBorder: const CircleBorder(),
+                      child: const Padding(
+                        padding: EdgeInsets.all(2),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 14,
+                          color: AppColors.muted,
+                          semanticLabel: 'Informace o bazálním metabolismu',
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -404,13 +418,98 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
       ),
     );
   }
+
+  Future<void> _showBasalInfoDialog(BuildContext context) {
+    return showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: AppColors.background,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.dialog),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: AppColors.activitySoftAmber,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: AppColors.activityAmber,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.itemGap),
+                    const Expanded(
+                      child: Text(
+                        'Bazální metabolismus',
+                        style: AppTextStyles.cardTitle,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.itemGap),
+                const Text(
+                  'Bazální metabolismus je počítán podle hmotnosti, výšky, '
+                  'pohlaví a věku. Tyto metriky můžete změnit v profilu.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppColors.darkGreen,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sectionGap),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.green,
+                    foregroundColor: AppColors.white,
+                    elevation: 0,
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.button),
+                    ),
+                  ),
+                  child: const Text(
+                    'Rozumím',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LegendDot extends StatelessWidget {
   final Color color;
   final String text;
+  final Widget? trailing;
 
-  const _LegendDot({required this.color, required this.text});
+  const _LegendDot({
+    required this.color,
+    required this.text,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -434,6 +533,10 @@ class _LegendDot extends StatelessWidget {
             ),
           ),
         ),
+        if (trailing != null) ...[
+          const SizedBox(width: 4),
+          trailing!,
+        ],
       ],
     );
   }

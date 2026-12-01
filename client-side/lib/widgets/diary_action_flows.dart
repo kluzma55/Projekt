@@ -8,6 +8,7 @@ import '../screens/catalog_activity_screen.dart';
 import '../screens/custom_activity_screen.dart';
 import '../screens/custom_food_screen.dart';
 import '../screens/diary_main_screen.dart';
+import '../screens/food_detail_screen.dart';
 import '../screens/food_search_screen.dart';
 import '../screens/today_screen.dart';
 import '../services/diary_entry_service.dart';
@@ -66,6 +67,28 @@ abstract class DiaryActionFlows {
     );
   }
 
+  /// Opens [FoodDetailScreen] pre-filled with [entry] for editing and saving
+  /// updates back to the existing row in `app.db`.
+  static Future<DiaryEntry?> editFood({
+    required BuildContext context,
+    required DiaryEntry entry,
+    DiaryEntryService? diaryEntryService,
+  }) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final targetDate = DateTime.tryParse(entry.date);
+    return Navigator.push<DiaryEntry>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FoodDetailScreen(
+          food: entry.toFoodSearchResult(),
+          selectedDate: targetDate,
+          editingEntry: entry,
+          diaryEntryService: diaryEntryService,
+        ),
+      ),
+    );
+  }
+
   /// Opens [CustomFoodScreen] targeting [date].
   static Future<void> addCustomFood({
     required BuildContext context,
@@ -82,14 +105,17 @@ abstract class DiaryActionFlows {
 
   /// Opens the catalog/custom activity flow targeting [date] and persists
   /// the resulting [ActivityLog] into [userDb].
+  ///
+  /// Set [initialShowCatalog] to `false` to open directly on [CustomActivityScreen].
   static Future<ActivityLog?> addActivity({
     required BuildContext context,
     required UserDatabase userDb,
     required DateTime date,
     UserDatabase? injectedDatabase,
+    bool initialShowCatalog = true,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    bool showCatalog = true;
+    bool showCatalog = initialShowCatalog;
     return Navigator.push<ActivityLog>(
       context,
       MaterialPageRoute(
@@ -118,6 +144,39 @@ abstract class DiaryActionFlows {
             );
           },
         ),
+      ),
+    );
+  }
+
+  /// Opens [CatalogActivityScreen] or [CustomActivityScreen] pre-filled with
+  /// [log] and persists edits back to `app.db` via [UserDatabase.updateActivityLog].
+  static Future<ActivityLog?> editActivity({
+    required BuildContext context,
+    required UserDatabase userDb,
+    required ActivityLog log,
+    UserDatabase? injectedDatabase,
+  }) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final targetDate = DateTime.tryParse(log.date);
+    return Navigator.push<ActivityLog>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => log.activityId != null
+            ? CatalogActivityScreen(
+                selectedDate: targetDate,
+                editingLog: log,
+                userDatabase: injectedDatabase,
+                onSave: (ActivityLog updated) async {
+                  await userDb.updateActivityLog(updated);
+                },
+              )
+            : CustomActivityScreen(
+                selectedDate: targetDate,
+                editingLog: log,
+                onSave: (ActivityLog updated) async {
+                  await userDb.updateActivityLog(updated);
+                },
+              ),
       ),
     );
   }
@@ -151,6 +210,67 @@ abstract class DiaryActionFlows {
       iconBgColor: AppColors.activitySoftAmber,
       accentColor: AppColors.activityAmber,
       label: 'Vlastní potravina',
+      onTap: onTap,
+    );
+  }
+
+  /// Builds the compact "Voda ±" pill button for multi-action rows.
+  static Widget compactDrinkButton({required VoidCallback? onTap}) {
+    return AppCompactActionPill(
+      icon: Icons.water_drop_outlined,
+      label: 'Voda',
+      trailingText: '±',
+      backgroundColor: AppColors.softBlue,
+      borderColor: AppColors.waterBlue.withValues(alpha: 0.35),
+      accentColor: AppColors.waterBlue,
+      onTap: onTap,
+    );
+  }
+
+  /// Builds the compact "Zapsat" food pill button for multi-action rows.
+  static Widget compactFoodButton({required VoidCallback? onTap}) {
+    return AppCompactActionPill(
+      icon: Icons.restaurant,
+      label: 'Zapsat',
+      backgroundColor: AppColors.lightGreen,
+      borderColor: AppColors.green.withValues(alpha: 0.35),
+      accentColor: AppColors.green,
+      onTap: onTap,
+    );
+  }
+
+  /// Builds the compact "Vlastní" custom-food pill button for multi-action rows.
+  static Widget compactCustomFoodButton({required VoidCallback? onTap}) {
+    return AppCompactActionPill(
+      icon: Icons.soup_kitchen,
+      label: 'Vlastní',
+      backgroundColor: AppColors.activitySoftAmber,
+      borderColor: AppColors.activityAmber.withValues(alpha: 0.35),
+      accentColor: AppColors.activityAmber,
+      onTap: onTap,
+    );
+  }
+
+  /// Builds the compact "Ze seznamu" catalog-activity pill button for expenditure rows.
+  static Widget compactCatalogActivityButton({required VoidCallback? onTap}) {
+    return AppCompactActionPill(
+      icon: Icons.fitness_center,
+      label: 'Ze seznamu',
+      backgroundColor: AppColors.activitySoftAmber,
+      borderColor: AppColors.activityAmber.withValues(alpha: 0.35),
+      accentColor: AppColors.activityAmber,
+      onTap: onTap,
+    );
+  }
+
+  /// Builds the compact "Vlastní" custom-activity pill button for expenditure rows.
+  static Widget compactCustomActivityButton({required VoidCallback? onTap}) {
+    return AppCompactActionPill(
+      icon: Icons.edit_note,
+      label: 'Vlastní',
+      backgroundColor: AppColors.lightGreen,
+      borderColor: AppColors.green.withValues(alpha: 0.35),
+      accentColor: AppColors.green,
       onTap: onTap,
     );
   }

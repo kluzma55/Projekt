@@ -18,6 +18,7 @@ import '../widgets/save_entry_button.dart';
 
 class CatalogActivityScreen extends StatefulWidget {
   final DateTime? selectedDate;
+  final ActivityLog? editingLog;
   final Future<void> Function(ActivityLog) onSave;
   final VoidCallback? onCustomActivity;
   final UserDatabase? userDatabase;
@@ -25,6 +26,7 @@ class CatalogActivityScreen extends StatefulWidget {
   const CatalogActivityScreen({
     super.key,
     this.selectedDate,
+    this.editingLog,
     required this.onSave,
     this.onCustomActivity,
     this.userDatabase,
@@ -58,8 +60,26 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
   @override
   void initState() {
     super.initState();
-    _date = widget.selectedDate ?? DateTime.now();
+    final editing = widget.editingLog;
+    _date = widget.selectedDate ??
+        (editing != null ? DateTime.tryParse(editing.date) : null) ??
+        DateTime.now();
+    if (editing != null) {
+      if (editing.durationMinutes > 0) {
+        _duration.text = editing.durationMinutes.toString();
+      }
+      if (editing.distanceKm != null) {
+        _distance.text = _formatInputNumber(editing.distanceKm!);
+      }
+    }
     _loadData();
+  }
+
+  static String _formatInputNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
   }
 
   Future<void> _loadData() async {
@@ -67,11 +87,26 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       final activities = await _database.getAllActivities();
       final profile = await _database.getUserProfile();
 
+      Activity? preselected;
+      final editing = widget.editingLog;
+      if (editing != null && editing.activityId != null) {
+        for (final activity in activities) {
+          if (activity.id == editing.activityId) {
+            preselected = activity;
+            break;
+          }
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
         _activities = activities;
         _profile = profile;
+        if (preselected != null) {
+          _selected = preselected;
+          _search.text = preselected.name;
+        }
         _loading = false;
       });
     } catch (_) {
@@ -188,13 +223,15 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
 
     setState(() => _saving = true);
 
+    final editing = widget.editingLog;
     final log = ActivityLog(
+      id: editing?.id,
       activityId: _selected!.id,
       activityName: _selected!.name,
       durationMinutes: _minutes!,
       distanceKm: _selected!.hasDistance ? _distanceKm : null,
       burnedKcal: kcal,
-      date:
+      date: editing?.date ??
           '${_date.year}-'
           '${_date.month.toString().padLeft(2, '0')}-'
           '${_date.day.toString().padLeft(2, '0')}',
@@ -266,43 +303,52 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.pageHorizontal,
-                AppSpacing.pageVertical,
-                AppSpacing.pageHorizontal,
-                AppSpacing.sectionGap,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSegmentedTabs(
-                    tabs: const ['Ze seznamu', 'Vlastní aktivita'],
-                    selectedIndex: 0,
-                    enabled: !_saving,
-                    onChanged: (index) {
-                      if (index == 1) widget.onCustomActivity?.call();
-                    },
-                  ),
-                  if (_selected == null) ...[
-                    const SizedBox(height: AppSpacing.sectionGap),
-                    AppSearchBar(
-                      controller: _search,
-                      enabled: !_saving,
-                      onChanged: (_) => setState(() {}),
-                      hintText: 'Vyhledat aktivitu',
-                    ),
-                    if (!_loading && _loadError == null && hasQuery) ...[
-                      const SizedBox(height: 18),
-                      AppSearchResultsHeader(
-                        label: 'Nalezené aktivity',
-                        count: _filteredActivities.length,
+            if (widget.editingLog == null ||
+                widget.onCustomActivity != null ||
+                _selected == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageHorizontal,
+                  AppSpacing.pageVertical,
+                  AppSpacing.pageHorizontal,
+                  AppSpacing.sectionGap,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.editingLog == null ||
+                        widget.onCustomActivity != null)
+                      AppSegmentedTabs(
+                        tabs: const ['Ze seznamu', 'Vlastní aktivita'],
+                        selectedIndex: 0,
+                        enabled: !_saving,
+                        onChanged: (index) {
+                          if (index == 1) widget.onCustomActivity?.call();
+                        },
                       ),
+                    if (_selected == null) ...[
+                      if (widget.editingLog == null ||
+                          widget.onCustomActivity != null)
+                        const SizedBox(height: AppSpacing.sectionGap),
+                      AppSearchBar(
+                        controller: _search,
+                        enabled: !_saving,
+                        onChanged: (_) => setState(() {}),
+                        hintText: 'Vyhledat aktivitu',
+                      ),
+                      if (!_loading && _loadError == null && hasQuery) ...[
+                        const SizedBox(height: 18),
+                        AppSearchResultsHeader(
+                          label: 'Nalezené aktivity',
+                          count: _filteredActivities.length,
+                        ),
+                      ],
                     ],
                   ],
-                ],
-              ),
-            ),
+                ),
+              )
+            else
+              const SizedBox(height: AppSpacing.pageVertical),
             if (_selected == null)
               Expanded(child: _buildSearchResultsBody())
             else
@@ -463,6 +509,9 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
               onPressed: _saveActivity,
               loading: _saving,
               errorMessage: _saveError,
+              label: widget.editingLog != null
+                  ? 'Uložit změny'
+                  : 'Zapsat do deníku',
             ),
     );
   }

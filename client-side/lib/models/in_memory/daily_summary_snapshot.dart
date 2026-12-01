@@ -114,4 +114,74 @@ class DailySummarySnapshot {
       goalExpenditureKcal: 2500,
     );
   }
+
+  /// Returns a new snapshot without [entry] and immediately recalculates
+  /// intake calories, macros, and other-drinks hydration.
+  DailySummarySnapshot withoutDiaryEntry(DiaryEntry entry) {
+    final remaining = diaryEntries
+        .where((e) => entry.id != null ? e.id != entry.id : !identical(e, entry))
+        .toList();
+
+    double kcal = 0;
+    double protein = 0;
+    double carbs = 0;
+    double fat = 0;
+    for (final item in remaining) {
+      kcal += item.kcal;
+      protein += item.proteinG;
+      carbs += item.carbsG;
+      fat += item.fatG;
+    }
+
+    final nextOtherDrinks = entry.isFluidIntake
+        ? (otherDrinksLiters - entry.amount / 1000.0).clamp(0.0, double.infinity)
+        : otherDrinksLiters;
+
+    return DailySummarySnapshot(
+      diaryEntries: remaining,
+      activityLogs: activityLogs,
+      eatenKcal: kcal,
+      goalIntakeKcal: goalIntakeKcal,
+      waterLiters: waterLiters,
+      otherDrinksLiters: nextOtherDrinks,
+      goalLiters: goalLiters,
+      proteinGrams: protein,
+      proteinGoal: proteinGoal,
+      carbsGrams: carbs,
+      carbsGoal: carbsGoal,
+      fatGrams: fat,
+      fatGoal: fatGoal,
+      basalKcal: basalKcal,
+      activityKcal: activityKcal,
+      goalExpenditureKcal: goalExpenditureKcal,
+    );
+  }
+
+  /// Returns a new snapshot without [log] and immediately recalculates
+  /// burned activity calories.
+  DailySummarySnapshot withoutActivityLog(ActivityLog log) {
+    final remaining = activityLogs
+        .where((a) => log.id != null ? a.id != log.id : !identical(a, log))
+        .toList();
+    final burned = remaining.fold<double>(0.0, (sum, a) => sum + a.burnedKcal);
+
+    return DailySummarySnapshot(
+      diaryEntries: diaryEntries,
+      activityLogs: remaining,
+      eatenKcal: eatenKcal,
+      goalIntakeKcal: goalIntakeKcal,
+      waterLiters: waterLiters,
+      otherDrinksLiters: otherDrinksLiters,
+      goalLiters: goalLiters,
+      proteinGrams: proteinGrams,
+      proteinGoal: proteinGoal,
+      carbsGrams: carbsGrams,
+      carbsGoal: carbsGoal,
+      fatGrams: fatGrams,
+      fatGoal: fatGoal,
+      basalKcal: basalKcal,
+      activityKcal: burned,
+      goalExpenditureKcal: goalExpenditureKcal,
+    );
+  }
 }

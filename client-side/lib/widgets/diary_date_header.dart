@@ -111,10 +111,10 @@ abstract class DiaryDateUtils {
   }
 }
 
-/// Reusable diary header with title, day-switcher arrows, "Zpět na dnešek",
-/// and a calendar modal trigger.
+/// Reusable diary header with optional [title], day-switcher arrows,
+/// "Zpět na dnešek", and a calendar modal trigger.
 class DiaryDateHeader extends StatelessWidget {
-  final String title;
+  final String? title;
   final DateTime selectedDate;
   final DateTime today;
   final VoidCallback onPreviousDay;
@@ -124,7 +124,7 @@ class DiaryDateHeader extends StatelessWidget {
 
   const DiaryDateHeader({
     super.key,
-    this.title = 'Deník',
+    this.title,
     required this.selectedDate,
     required this.today,
     required this.onPreviousDay,
@@ -142,8 +142,10 @@ class DiaryDateHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: AppTextStyles.screenTitle),
-        const SizedBox(height: AppSpacing.sectionGap),
+        if (title != null && title!.isNotEmpty) ...[
+          Text(title!, style: AppTextStyles.screenTitle),
+          const SizedBox(height: AppSpacing.sectionGap),
+        ],
         Row(
           children: [
             _CircleNavButton(
@@ -157,32 +159,112 @@ class DiaryDateHeader extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      DiaryDateUtils.formatWeekdayDayMonth(normalizedSelected),
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.darkGreen,
+                  Semantics(
+                    button: true,
+                    label: 'Kalendář',
+                    child: InkWell(
+                      key: const ValueKey('diary_calendar_button'),
+                      onTap: onOpenCalendar,
+                      borderRadius: BorderRadius.circular(AppRadii.chip),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.calendar_month_outlined,
+                                size: 18,
+                                color: AppColors.green,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                DiaryDateUtils.formatWeekdayDayMonth(
+                                  normalizedSelected,
+                                ),
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.darkGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 19,
+                                color: AppColors.darkGreen,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 2),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      DiaryDateUtils.formatYearWithRelative(
-                        normalizedSelected,
-                        normalizedToday,
-                      ),
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.muted,
-                      ),
-                    ),
+                    child: isToday
+                        ? Text(
+                            '${normalizedSelected.year} · Dnes',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.muted,
+                            ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${normalizedSelected.year} · ',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              InkWell(
+                                key: const ValueKey(
+                                  'diary_back_to_today_button',
+                                ),
+                                onTap: onBackToToday,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.chip,
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                    vertical: 1,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.replay,
+                                        size: 14,
+                                        color: AppColors.green,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Zpět na dnešek',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.green,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ],
               ),
@@ -193,76 +275,6 @@ class DiaryDateHeader extends StatelessWidget {
               icon: Icons.chevron_right,
               tooltip: 'Následující den',
               onTap: isToday ? null : onNextDay,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.itemGap),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: InkWell(
-                key: const ValueKey('diary_back_to_today_button'),
-                onTap: isToday ? null : onBackToToday,
-                borderRadius: BorderRadius.circular(AppRadii.chip),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 6,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Zpět na dnešek',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: isToday ? AppColors.muted : AppColors.green,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.itemGap),
-            Flexible(
-              child: InkWell(
-                key: const ValueKey('diary_calendar_button'),
-                onTap: onOpenCalendar,
-                borderRadius: BorderRadius.circular(AppRadii.chip),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 6,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.calendar_month_outlined,
-                          size: 18,
-                          color: AppColors.green,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Kalendář',
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.green,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             ),
           ],
         ),

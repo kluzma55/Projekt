@@ -72,4 +72,13 @@ abstract class AppColors {
   /// Subtle neutral track background for linear macro progress indicators.
   /// Used in [DailySummaryCard].
   static const progressTrack = Color(0xFFD6DDD0);
+
+  /// Vivid destructive red shown once a swipe-to-delete gesture crosses the
+  /// commit threshold, and used as foreground accent before threshold.
+  /// Used in [AppSwipeToDelete].
+  static const deleteRed = Color(0xFFC94242);
+
+  /// Soft red background shown during a swipe-to-delete gesture before reaching
+  /// the commit threshold. Used in [AppSwipeToDelete].
+  static const deleteSoftRed = Color(0xFFF6D5D5);
 }

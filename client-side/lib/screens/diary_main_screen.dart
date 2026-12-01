@@ -14,6 +14,7 @@ import '../widgets/daily_summary_card.dart';
 import '../widgets/diary_action_flows.dart';
 import '../widgets/diary_date_header.dart';
 import '../widgets/diary_entry_section_card.dart';
+import '../widgets/primitives/app_equal_row.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/saved_notification.dart';
 
@@ -49,10 +50,8 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
   late DateTime _selectedDate;
 
   DailySummarySnapshot _summary = const DailySummarySnapshot();
-  Map<int, String> _entryUnits = const {};
 
   UserDatabase get _userDb => widget.userDatabase ?? UserDatabase.instance;
-  FoodDatabase get _foodDb => widget.foodDatabase ?? FoodDatabase.instance;
 
   DateTime get _today =>
       DiaryDateUtils.dateOnly((widget.currentDateProvider ?? DateTime.now)());
@@ -75,54 +74,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     super.dispose();
   }
 
-  Future<Map<int, String>> _resolveUnits(List<DiaryEntry> entries) async {
-    final units = <int, String>{};
-    final catalogCache = <int, String>{};
-    final customCache = <int, String>{};
-
-    for (final entry in entries) {
-      final entryId = entry.id;
-      if (entryId == null) continue;
-
-      if (entry.isFluidIntake) {
-        units[entryId] = 'ml';
-        continue;
-      }
-
-      if (entry.customFoodId != null) {
-        final customId = entry.customFoodId!;
-        if (!customCache.containsKey(customId)) {
-          try {
-            final custom = await _userDb.getCustomFoodById(customId);
-            customCache[customId] = custom?.unit ?? 'g';
-          } catch (_) {
-            customCache[customId] = 'g';
-          }
-        }
-        units[entryId] = customCache[customId]!;
-        continue;
-      }
-
-      if (entry.foodId > 0) {
-        final foodId = entry.foodId;
-        if (!catalogCache.containsKey(foodId)) {
-          try {
-            final food = await _foodDb.getFoodById(foodId);
-            catalogCache[foodId] = food?.unit ?? 'g';
-          } catch (_) {
-            catalogCache[foodId] = 'g';
-          }
-        }
-        units[entryId] = catalogCache[foodId]!;
-        continue;
-      }
-
-      units[entryId] = 'g';
-    }
-
-    return units;
-  }
-
   Future<void> _loadDailyData() async {
     final token = ++_loadToken;
     final date = _dateKey;
@@ -134,12 +85,10 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
         loadActivityLogs: true,
         includeBasalMetabolism: true,
       );
-      final units = await _resolveUnits(snapshot.diaryEntries);
 
       if (!mounted || token != _loadToken) return;
       setState(() {
         _summary = snapshot;
-        _entryUnits = units;
       });
     } catch (_) {
       // Keep current state if database is unavailable in isolated widget tests.
@@ -237,12 +186,13 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     await _loadDailyData();
   }
 
-  Future<void> _onAddActivityPressed() async {
+  Future<void> _onAddActivityPressed({bool showCatalog = true}) async {
     final result = await DiaryActionFlows.addActivity(
       context: context,
       userDb: _userDb,
       date: _selectedDate,
       injectedDatabase: widget.userDatabase,
+      initialShowCatalog: showCatalog,
     );
 
     if (!mounted) return;
@@ -258,6 +208,89 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
         curve: Curves.easeInOut,
       );
       showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
+    }
+  }
+
+  void _showDeleteError() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Záznam se nepodařilo smazat.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
+
+  Future<bool> _confirmDeleteDiaryEntry(DiaryEntry entry) async {
+    final id = entry.id;
+    if (id == null) return false;
+    try {
+      final deletedRows = await _userDb.deleteDiaryEntry(id);
+      return deletedRows > 0;
+    } catch (_) {
+      if (mounted) _showDeleteError();
+      return false;
+    }
+  }
+
+  void _onDiaryEntryDismissed(DiaryEntry entry) {
+    setState(() {
+      _summary = _summary.withoutDiaryEntry(entry);
+    });
+    _loadDailyData();
+  }
+
+  Future<bool> _confirmDeleteActivityLog(ActivityLog log) async {
+    final id = log.id;
+    if (id == null) return false;
+    try {
+      final deletedRows = await _userDb.deleteActivityLog(id);
+      return deletedRows > 0;
+    } catch (_) {
+      if (mounted) _showDeleteError();
+      return false;
+    }
+  }
+
+  void _onActivityLogDismissed(ActivityLog log) {
+    setState(() {
+      _summary = _summary.withoutActivityLog(log);
+    });
+    _loadDailyData();
+  }
+
+  Future<void> _onEditDiaryEntry(DiaryEntry entry) async {
+    final normalizedEntry = entry.isFluidIntake && entry.unit == 'g'
+        ? entry.copyWith(unit: 'ml')
+        : entry;
+    final updated = await DiaryActionFlows.editFood(
+      context: context,
+      entry: normalizedEntry,
+      diaryEntryService: widget.diaryEntryService,
+    );
+
+    if (!mounted) return;
+    await _loadDailyData();
+
+    if (updated != null && mounted) {
+      showSavedNotification(context, 'Změny byly uloženy.');
+    }
+  }
+
+  Future<void> _onEditActivityLog(ActivityLog log) async {
+    final updated = await DiaryActionFlows.editActivity(
+      context: context,
+      userDb: _userDb,
+      log: log,
+      injectedDatabase: widget.userDatabase,
+    );
+
+    if (!mounted) return;
+    await _loadDailyData();
+
+    if (updated != null && mounted) {
+      showSavedNotification(context, 'Změny byly uloženy.');
     }
   }
 
@@ -324,26 +357,31 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
             activityKcal: _summary.activityKcal,
             goalExpenditureKcal: _summary.goalExpenditureKcal,
           ),
-          const SizedBox(height: AppSpacing.sectionLarge),
+          const SizedBox(height: AppSpacing.sectionGap),
           if (_currentCardPage == 0) ...[
-            DiaryActionFlows.drinkButton(onTap: _onAddDrinkPressed),
-            const SizedBox(height: AppSpacing.itemGap),
-            DiaryActionFlows.foodButton(onTap: _onAddFoodPressed),
-            const SizedBox(height: AppSpacing.itemGap),
-            DiaryActionFlows.customFoodButton(onTap: _onAddCustomFoodPressed),
+            AppEqualRow(
+              gap: AppSpacing.smallGap,
+              children: [
+                DiaryActionFlows.compactDrinkButton(onTap: _onAddDrinkPressed),
+                DiaryActionFlows.compactFoodButton(onTap: _onAddFoodPressed),
+                DiaryActionFlows.compactCustomFoodButton(
+                  onTap: _onAddCustomFoodPressed,
+                ),
+              ],
+            ),
             const SizedBox(height: AppSpacing.sectionGap),
             _buildFoodEntriesSection(),
           ] else ...[
-            DiaryActionFlows.activityButton(onTap: _onAddActivityPressed),
-            const SizedBox(height: AppSpacing.itemGap),
-            const Text(
-              'Bazální metabolismus je počítán podle hmotnosti, výšky, '
-              'pohlaví a věku. Tyto metriky můžete změnit v profilu.',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.muted,
-                height: 1.4,
-              ),
+            AppEqualRow(
+              gap: AppSpacing.smallGap,
+              children: [
+                DiaryActionFlows.compactCatalogActivityButton(
+                  onTap: () => _onAddActivityPressed(showCatalog: true),
+                ),
+                DiaryActionFlows.compactCustomActivityButton(
+                  onTap: () => _onAddActivityPressed(showCatalog: false),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.sectionGap),
             _buildActivitiesSection(),
@@ -411,11 +449,18 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       items: [
         for (final entry in items)
           DiaryEntryItemData(
+            dismissKey: entry.id != null
+                ? ValueKey('diary_food_item_${entry.id}')
+                : ObjectKey(entry),
             title: entry.foodName,
             subtitle:
-                '${_formatAmount(entry.amount)} ${_entryUnits[entry.id] ?? (entry.isFluidIntake ? 'ml' : 'g')}',
+                '${_formatAmount(entry.amount)} ${entry.isFluidIntake && entry.unit == 'g' ? 'ml' : entry.unit}',
             kcalText: '${entry.kcal.round()}',
             kcalColor: AppColors.green,
+            backgroundColor: entry.isFluidIntake ? AppColors.softBlue : null,
+            onTap: () => _onEditDiaryEntry(entry),
+            confirmDismiss: (_) => _confirmDeleteDiaryEntry(entry),
+            onDismissed: () => _onDiaryEntryDismissed(entry),
           ),
       ],
     );
@@ -439,6 +484,9 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       items: [
         for (final ActivityLog log in activities)
           DiaryEntryItemData(
+            dismissKey: log.id != null
+                ? ValueKey('diary_activity_item_${log.id}')
+                : ObjectKey(log),
             title: log.activityName,
             subtitle: log.distanceKm != null
                 ? '${log.durationMinutes} min · ${_formatAmount(log.distanceKm!)} km'
@@ -448,6 +496,9 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
             leadingIcon: _iconForActivity(log.activityName),
             iconBgColor: AppColors.activitySoftAmber,
             iconColor: AppColors.activityAmber,
+            onTap: () => _onEditActivityLog(log),
+            confirmDismiss: (_) => _confirmDeleteActivityLog(log),
+            onDismissed: () => _onActivityLogDismissed(log),
           ),
       ],
     );

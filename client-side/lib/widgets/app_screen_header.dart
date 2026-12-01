@@ -69,7 +69,7 @@ class AppScreenHeader extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 16, 10),
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 6),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -78,7 +78,10 @@ class AppScreenHeader extends StatelessWidget {
                     icon: const Icon(Icons.chevron_left, size: 28),
                     color: AppColors.darkGreen,
                     tooltip: 'Zpět',
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(4),
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     constraints: const BoxConstraints(
                       minWidth: 36,
                       minHeight: 36,
