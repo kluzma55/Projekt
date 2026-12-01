@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'models/tables/diary_entry.dart';
 import 'models/in_memory/food_search_result.dart';
-import 'screens/detail_jidla_screen.dart';
+import 'screens/food_detail_screen.dart';
 
 void main() {
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: DetailJidlaScreen(
+      home: FoodDetailScreen(
         food: const FoodSearchResult(
           id: 1,
           name: 'Polotučné mléko',

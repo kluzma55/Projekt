@@ -6,18 +6,30 @@ import '../models/tables/activity_log.dart';
 import '../models/tables/user_profile.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
+import '../widgets/app_tokens.dart';
+import '../widgets/primitives/app_card.dart';
+import '../widgets/primitives/app_controls.dart';
+import '../widgets/primitives/app_form_scaffold.dart';
+import '../widgets/primitives/app_labeled_input_row.dart';
+import '../widgets/primitives/app_search_bar.dart';
+import '../widgets/primitives/app_search_states.dart';
+import '../widgets/primitives/app_segmented_tabs.dart';
 import '../widgets/save_entry_button.dart';
 
 class CatalogActivityScreen extends StatefulWidget {
   final DateTime? selectedDate;
+  final ActivityLog? editingLog;
   final Future<void> Function(ActivityLog) onSave;
   final VoidCallback? onCustomActivity;
+  final UserDatabase? userDatabase;
 
   const CatalogActivityScreen({
     super.key,
     this.selectedDate,
+    this.editingLog,
     required this.onSave,
     this.onCustomActivity,
+    this.userDatabase,
   });
 
   @override
@@ -25,7 +37,7 @@ class CatalogActivityScreen extends StatefulWidget {
 }
 
 class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
-  final _database = UserDatabase.instance;
+  UserDatabase get _database => widget.userDatabase ?? UserDatabase.instance;
   final _formKey = GlobalKey<FormState>();
 
   final _search = TextEditingController();
@@ -48,8 +60,26 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
   @override
   void initState() {
     super.initState();
-    _date = widget.selectedDate ?? DateTime.now();
+    final editing = widget.editingLog;
+    _date = widget.selectedDate ??
+        (editing != null ? DateTime.tryParse(editing.date) : null) ??
+        DateTime.now();
+    if (editing != null) {
+      if (editing.durationMinutes > 0) {
+        _duration.text = editing.durationMinutes.toString();
+      }
+      if (editing.distanceKm != null) {
+        _distance.text = _formatInputNumber(editing.distanceKm!);
+      }
+    }
     _loadData();
+  }
+
+  static String _formatInputNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
   }
 
   Future<void> _loadData() async {
@@ -57,11 +87,26 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       final activities = await _database.getAllActivities();
       final profile = await _database.getUserProfile();
 
+      Activity? preselected;
+      final editing = widget.editingLog;
+      if (editing != null && editing.activityId != null) {
+        for (final activity in activities) {
+          if (activity.id == editing.activityId) {
+            preselected = activity;
+            break;
+          }
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
         _activities = activities;
         _profile = profile;
+        if (preselected != null) {
+          _selected = preselected;
+          _search.text = preselected.name;
+        }
         _loading = false;
       });
     } catch (_) {
@@ -82,13 +127,26 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     super.dispose();
   }
 
+  String _normalizeSearch(String text) {
+    const accented = 'áčďéěíňóřšťúůýž';
+    const normal = 'acdeeinorstuuyz';
+
+    String result = text.toLowerCase().trim();
+
+    for (int i = 0; i < accented.length; i++) {
+      result = result.replaceAll(accented[i], normal[i]);
+    }
+
+    return result;
+  }
+
   List<Activity> get _filteredActivities {
-    final query = _search.text.trim().toLowerCase();
+    final query = _normalizeSearch(_search.text);
 
     if (query.isEmpty) return [];
 
     return _activities
-        .where((activity) => activity.name.toLowerCase().contains(query))
+        .where((activity) => _normalizeSearch(activity.name).contains(query))
         .toList();
   }
 
@@ -101,14 +159,17 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     final activity = _selected;
     final minutes = _minutes;
 
-    if (activity == null || minutes == null || minutes <= 0) {
+    if (activity == null || minutes == null || minutes <= 0 || minutes > 1440) {
       return null;
     }
 
     if (activity.hasDistance && _distance.text.trim().isNotEmpty) {
       final distance = _distanceKm;
 
-      if (distance == null || !distance.isFinite || distance <= 0) {
+      if (distance == null ||
+          !distance.isFinite ||
+          distance <= 0 ||
+          distance > 1000) {
         return null;
       }
     }
@@ -138,7 +199,6 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     if (_saving) return;
 
     setState(() {
-      _submitted = true;
       _saveError = null;
     });
 
@@ -148,6 +208,10 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       });
       return;
     }
+
+    setState(() {
+      _submitted = true;
+    });
 
     if (!_formKey.currentState!.validate()) return;
 
@@ -159,13 +223,15 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
 
     setState(() => _saving = true);
 
+    final editing = widget.editingLog;
     final log = ActivityLog(
+      id: editing?.id,
       activityId: _selected!.id,
       activityName: _selected!.name,
       durationMinutes: _minutes!,
       distanceKm: _selected!.hasDistance ? _distanceKm : null,
       burnedKcal: kcal,
-      date:
+      date: editing?.date ??
           '${_date.year}-'
           '${_date.month.toString().padLeft(2, '0')}-'
           '${_date.day.toString().padLeft(2, '0')}',
@@ -187,88 +253,124 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     }
   }
 
-  OutlineInputBorder _border(Color color) {
-    return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: color),
-    );
+  String? _validateNumber(
+    String? value, {
+    bool optional = false,
+    bool integer = false,
+    double? max,
+  }) {
+    final text = value?.trim() ?? '';
+
+    if (text.isEmpty) {
+      return optional || !_submitted ? null : 'Povinný údaj';
+    }
+
+    final number = double.tryParse(text.replaceAll(',', '.'));
+
+    if (number == null || !number.isFinite || number <= 0) {
+      return 'Neplatná hodnota';
+    }
+
+    if (integer && int.tryParse(text) == null) {
+      return 'Celé minuty';
+    }
+
+    if (max != null && number > max) {
+      return 'Maximum ${max.toStringAsFixed(0)}';
+    }
+
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final kcal = _estimatedKcal;
+    final hasQuery = _search.text.trim().isNotEmpty;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          AppScreenHeader(
-            title: 'Zápis aktivity',
-            createdAt: _date,
-            onBack: () {
-              if (!_saving) Navigator.maybePop(context);
-            },
-          ),
-
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: Form(
-                key: _formKey,
-                autovalidateMode: _submitted
-                    ? AutovalidateMode.onUserInteraction
-                    : AutovalidateMode.disabled,
+    return AppFormScaffold(
+      header: AppScreenHeader(
+        title: 'Zápis aktivity',
+        createdAt: _date,
+        onBack: () {
+          if (!_saving) Navigator.maybePop(context);
+        },
+      ),
+      scrollable: false,
+      bodyPadding: EdgeInsets.zero,
+      body: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.editingLog == null ||
+                widget.onCustomActivity != null ||
+                _selected == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageHorizontal,
+                  AppSpacing.pageVertical,
+                  AppSpacing.pageHorizontal,
+                  AppSpacing.sectionGap,
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildTabs(),
-
-                    const SizedBox(height: 20),
-
-                    if (_selected == null)
-                      TextFormField(
-                        cursorColor: AppColors.green,
+                    if (widget.editingLog == null ||
+                        widget.onCustomActivity != null)
+                      AppSegmentedTabs(
+                        tabs: const ['Ze seznamu', 'Vlastní aktivita'],
+                        selectedIndex: 0,
+                        enabled: !_saving,
+                        onChanged: (index) {
+                          if (index == 1) widget.onCustomActivity?.call();
+                        },
+                      ),
+                    if (_selected == null) ...[
+                      if (widget.editingLog == null ||
+                          widget.onCustomActivity != null)
+                        const SizedBox(height: AppSpacing.sectionGap),
+                      AppSearchBar(
                         controller: _search,
                         enabled: !_saving,
                         onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Vyhledat aktivitu',
-                          prefixIcon: const Icon(
-                            Icons.search,
-                            color: AppColors.green,
-                          ),
-                          filled: true,
-                          fillColor: Colors.white,
-                          border: _border(AppColors.border),
-                          enabledBorder: _border(AppColors.border),
-                          focusedBorder: _border(AppColors.green),
-                        ),
+                        hintText: 'Vyhledat aktivitu',
                       ),
-
-                    const SizedBox(height: 16),
-
-                    if (_loading)
-                      const Center(child: CircularProgressIndicator())
-                    else if (_loadError != null)
-                      Text(_loadError!)
-                    else if (_search.text.trim().isNotEmpty &&
-                        _selected == null)
-                      if (_filteredActivities.isEmpty)
-                        const Text('Žádná aktivita nebyla nalezena.')
-                      else
-                        _buildActivityList(),
-
-                    if (_selected != null) ...[
-                      const SizedBox(height: 20),
-
-                      Container(
+                      if (!_loading && _loadError == null && hasQuery) ...[
+                        const SizedBox(height: 18),
+                        AppSearchResultsHeader(
+                          label: 'Nalezené aktivity',
+                          count: _filteredActivities.length,
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              )
+            else
+              const SizedBox(height: AppSpacing.pageVertical),
+            if (_selected == null)
+              Expanded(child: _buildSearchResultsBody())
+            else
+              Expanded(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.pageHorizontal,
+                    0,
+                    AppSpacing.pageHorizontal,
+                    AppSpacing.pageVertical,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppTintedBanner(
+                        backgroundColor: AppColors.lightGreen,
+                        borderRadius: AppRadii.button,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F6E8),
-                          borderRadius: BorderRadius.circular(16),
+                          vertical: 12,
                         ),
                         child: Row(
                           children: [
@@ -276,7 +378,7 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                               Icons.directions_run,
                               color: AppColors.green,
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.itemGap),
                             Expanded(
                               child: Text(
                                 _selected!.name,
@@ -309,95 +411,82 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                           ],
                         ),
                       ),
-
+                      const SizedBox(height: AppSpacing.sectionGap),
                       const Text(
                         'Aktivita · podrobnosti',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkGreen,
-                        ),
+                        style: AppTextStyles.sectionTitle,
                       ),
-
-                      const SizedBox(height: 12),
-
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: AppColors.border),
-                        ),
+                      const SizedBox(height: AppSpacing.itemGap),
+                      AppCard(
                         child: Column(
                           children: [
-                            _numberField(
-                              'Doba trvání',
-                              '30',
-                              'min',
-                              _duration,
-                              integer: true,
-                            ),
-
-                            if (_selected!.hasDistance) ...[
-                              const Divider(color: AppColors.border),
-
-                              _numberField(
-                                'Vzdálenost',
-                                '5',
-                                'km',
-                                _distance,
-                                optional: true,
+                            AppLabeledInputRow(
+                              label: 'Doba trvání',
+                              hintText: '30',
+                              unit: 'min',
+                              controller: _duration,
+                              enabled: !_saving,
+                              integerOnly: true,
+                              onChanged: (_) => setState(() {}),
+                              validator: (value) => _validateNumber(
+                                value,
+                                integer: true,
+                                max: 1440,
                               ),
-
-                              const Divider(color: AppColors.border),
-
-                              Row(
-                                children: [
-                                  const Expanded(child: Text('Průměrné tempo')),
-                                  Text(
-                                    Activity.formatAveragePace(
-                                      _minutes ?? 0,
-                                      _distanceKm != null &&
-                                              _distanceKm!.isFinite
-                                          ? _distanceKm
-                                          : null,
-                                    ),
-                                  ),
-                                ],
+                            ),
+                            if (_selected!.hasDistance) ...[
+                              const Divider(
+                                color: AppColors.border,
+                                height: 20,
+                              ),
+                              AppLabeledInputRow(
+                                label: 'Vzdálenost',
+                                subtitle: 'Nepovinné',
+                                hintText: '5',
+                                unit: 'km',
+                                controller: _distance,
+                                enabled: !_saving,
+                                onChanged: (_) => setState(() {}),
+                                validator: (value) => _validateNumber(
+                                  value,
+                                  optional: true,
+                                  max: 1000,
+                                ),
+                              ),
+                              const Divider(
+                                color: AppColors.border,
+                                height: 20,
+                              ),
+                              AppKeyValueRow(
+                                label: 'Průměrné tempo',
+                                value: Activity.formatAveragePace(
+                                  _minutes ?? 0,
+                                  _distanceKm != null && _distanceKm!.isFinite
+                                      ? _distanceKm
+                                      : null,
+                                ),
                               ),
                             ],
-
-                            const Divider(color: AppColors.border),
-
-                            Row(
-                              children: [
-                                const Expanded(
-                                  child: Text(
-                                    'Vydaná energie',
-                                    style: TextStyle(
-                                      color: AppColors.darkGreen,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  kcal == null
-                                      ? '— kcal'
-                                      : '${kcal.toStringAsFixed(0)} kcal',
-                                  style: const TextStyle(
-                                    color: AppColors.green,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
+                            const Divider(color: AppColors.border, height: 20),
+                            AppKeyValueRow(
+                              label: 'Vydaná energie',
+                              value: kcal == null
+                                  ? '— kcal'
+                                  : '${kcal.toStringAsFixed(0)} kcal',
+                              labelStyle: const TextStyle(
+                                color: AppColors.darkGreen,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              valueStyle: const TextStyle(
+                                color: AppColors.green,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
                       ),
-
-                      const SizedBox(height: 16),
-
+                      const SizedBox(height: AppSpacing.sectionGap),
                       Text(
                         _profile == null
                             ? 'Orientační odhad podle výchozích údajů.'
@@ -408,181 +497,146 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-
-          SaveEntryButton(
-            onPressed: _saveActivity,
-            loading: _saving,
-            errorMessage: _saveError,
-          ),
-        ],
+          ],
+        ),
       ),
+      footer: _selected == null
+          ? null
+          : SaveEntryButton(
+              onPressed: _saveActivity,
+              loading: _saving,
+              errorMessage: _saveError,
+              label: widget.editingLog != null
+                  ? 'Uložit změny'
+                  : 'Zapsat do deníku',
+            ),
     );
   }
 
-  Widget _buildTabs() {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.lightGreen,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Center(
-                child: Text(
-                  'Ze seznamu',
-                  style: TextStyle(
-                    color: AppColors.green,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
+  Widget _buildSearchResultsBody() {
+    if (_loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.green),
+      );
+    }
+
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            _loadError!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 15, color: AppColors.muted),
           ),
-          Expanded(
-            child: InkWell(
-              onTap: _saving ? null : widget.onCustomActivity,
-              child: const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(
-                  child: Text(
-                    'Vlastní aktivita',
-                    style: TextStyle(color: AppColors.muted),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+        ),
+      );
+    }
+
+    if (_search.text.trim().isEmpty) {
+      return const AppSearchStatusView(
+        icon: Icons.search,
+        title: 'Začněte psát název aktivity.',
+      );
+    }
+
+    if (_filteredActivities.isEmpty) {
+      return const AppSearchStatusView(
+        icon: Icons.search_off,
+        title: 'Nebyla nalezena žádná aktivita.',
+        subtitle: 'Zkuste upravit hledaný výraz.',
+        titleColor: AppColors.darkGreen,
+        titleWeight: FontWeight.w600,
+      );
+    }
+
+    return _buildActivityList();
   }
 
   Widget _buildActivityList() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+    return ListView.separated(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageHorizontal,
+        0,
+        AppSpacing.pageHorizontal,
+        AppSpacing.pageHorizontal,
       ),
-      child: Column(
-        children: [
-          for (final activity in _filteredActivities)
-            ListTile(
-              enabled: !_saving,
-              selected: _selected?.id == activity.id,
-              leading: const Icon(Icons.directions_run, color: AppColors.green),
-              title: Text(activity.name),
-              trailing: _selected?.id == activity.id
-                  ? const Icon(Icons.check_circle, color: AppColors.green)
-                  : const Icon(Icons.chevron_right),
-              onTap: () => _selectActivity(activity),
-            ),
-        ],
-      ),
-    );
-  }
+      itemCount: _filteredActivities.length,
+      separatorBuilder: (_, _) =>
+          const Divider(height: 1, thickness: 1, color: AppColors.border),
+      itemBuilder: (context, index) {
+        final activity = _filteredActivities[index];
+        final sampleKcal = activity
+            .calculateBurnedKcal(
+              durationMinutes: 30,
+              weightKg: _profile?.weightKg ?? 70.0,
+              heightCm: _profile?.heightCm ?? 170.0,
+              age: _profile?.age ?? 25,
+              gender: _profile?.gender ?? 'F',
+            )
+            .round();
 
-  Widget _numberField(
-    String label,
-    String hint,
-    String unit,
-    TextEditingController controller, {
-    bool optional = false,
-    bool integer = false,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: AppColors.darkGreen,
+        return InkWell(
+          onTap: _saving ? null : () => _selectActivity(activity),
+          borderRadius: BorderRadius.circular(AppRadii.chip),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.directions_run,
+                  color: AppColors.green,
+                  size: 22,
                 ),
-              ),
-              if (optional)
-                const Text(
-                  'Nepovinné',
-                  style: TextStyle(fontSize: 11, color: AppColors.hint),
-                ),
-            ],
-          ),
-        ),
-        SizedBox(
-          width: 132,
-          child: TextFormField(
-            cursorColor: AppColors.green,
-            controller: controller,
-            enabled: !_saving,
-            onChanged: (value) {
-              setState(() {});
-            },
-            keyboardType: TextInputType.numberWithOptions(decimal: !integer),
-            textAlign: TextAlign.right,
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                color: AppColors.hint,
-                fontStyle: FontStyle.italic,
-              ),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(left: 6, right: 10),
-                child: Text(
-                  unit,
-                  style: const TextStyle(
-                    color: Color(0xFF858B80),
-                    fontSize: 12,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        activity.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkGreen,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            '$sampleKcal kcal',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.green,
+                            ),
+                          ),
+                          const Text(
+                            ' / 30 min',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 0,
-                minHeight: 0,
-              ),
-              isDense: true,
-              border: _border(AppColors.border),
-              enabledBorder: _border(AppColors.border),
-              focusedBorder: _border(AppColors.green),
-              errorStyle: const TextStyle(fontSize: 10),
+                const SizedBox(width: 12),
+                const AppSearchResultChevron(),
+              ],
             ),
-            validator: (value) {
-              final text = value?.trim() ?? '';
-
-              if (text.isEmpty) {
-                return optional ? null : 'Povinný údaj';
-              }
-
-              final number = double.tryParse(text.replaceAll(',', '.'));
-
-              if (number == null || !number.isFinite || number <= 0) {
-                return 'Neplatná hodnota';
-              }
-
-              if (integer && int.tryParse(text) == null) {
-                return 'Celé minuty';
-              }
-
-              return null;
-            },
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }

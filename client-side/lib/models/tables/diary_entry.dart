@@ -1,3 +1,5 @@
+import '../in_memory/food_search_result.dart';
+
 class DiaryEntry {
   static const String breakfast = 'Snídaně';
   static const String morningSnack = 'Dopolední svačina';
@@ -28,8 +30,11 @@ class DiaryEntry {
 
   final String foodName;
 
-  /// Amount entered by the user (in the food's predefined unit: g or ml).
+  /// Amount entered by the user (in [unit]: `g` or `ml`).
   final double amount;
+
+  /// Measurement unit (`g` or `ml`) preserved from the logged food.
+  final String unit;
 
   final double kcal;
   final double proteinG;
@@ -54,6 +59,7 @@ class DiaryEntry {
     this.mealId,
     required this.foodName,
     required this.amount,
+    String? unit,
     required this.kcal,
     required this.proteinG,
     required this.carbsG,
@@ -65,7 +71,8 @@ class DiaryEntry {
     this.isFluidIntake = false,
     String? mealType,
     required this.date,
-  }) : mealType = (mealType != null && mealType.trim().isNotEmpty)
+  })  : unit = (unit != null && unit.trim().isNotEmpty) ? unit.trim() : 'g',
+        mealType = (mealType != null && mealType.trim().isNotEmpty)
             ? mealType
             : other;
 
@@ -77,6 +84,7 @@ class DiaryEntry {
       'meal_id': mealId,
       'food_name': foodName,
       'amount': amount,
+      'unit': unit,
       'kcal': kcal,
       'protein_g': proteinG,
       'carbs_g': carbsG,
@@ -93,6 +101,7 @@ class DiaryEntry {
 
   factory DiaryEntry.fromMap(Map<String, dynamic> map) {
     final rawMealType = map['meal_type'] as String?;
+    final rawUnit = map['unit'] as String?;
 
     return DiaryEntry(
       id: map['id'] as int?,
@@ -101,6 +110,7 @@ class DiaryEntry {
       mealId: map['meal_id'] as int?,
       foodName: map['food_name'] as String,
       amount: (map['amount'] as num).toDouble(),
+      unit: (rawUnit != null && rawUnit.trim().isNotEmpty) ? rawUnit : 'g',
       kcal: (map['kcal'] as num).toDouble(),
       proteinG: (map['protein_g'] as num).toDouble(),
       carbsG: (map['carbs_g'] as num).toDouble(),
@@ -117,6 +127,28 @@ class DiaryEntry {
     );
   }
 
+  /// Reconstructs a [FoodSearchResult] from this entry's logged snapshot values
+  /// so editing preserves historical per-100 nutrition and [unit].
+  FoodSearchResult toFoodSearchResult() {
+    final safeAmount = amount > 0 ? amount : 100.0;
+    final factor = 100.0 / safeAmount;
+    return FoodSearchResult(
+      id: customFoodId ?? foodId,
+      name: foodName,
+      source: customFoodId != null ? FoodSource.custom : FoodSource.catalog,
+      kcalPer100: kcal * factor,
+      proteinPer100: proteinG * factor,
+      carbsPer100: carbsG * factor,
+      fatPer100: fatG * factor,
+      sugarsPer100: sugarsG * factor,
+      saturatedFatPer100: saturatedFatG * factor,
+      fibersPer100: fibersG * factor,
+      saltPer100: saltG * factor,
+      unit: unit,
+      isActive: true,
+    );
+  }
+
   DiaryEntry copyWith({
     int? id,
     int? foodId,
@@ -124,6 +156,7 @@ class DiaryEntry {
     int? mealId,
     String? foodName,
     double? amount,
+    String? unit,
     double? kcal,
     double? proteinG,
     double? carbsG,
@@ -143,6 +176,7 @@ class DiaryEntry {
       mealId: mealId ?? this.mealId,
       foodName: foodName ?? this.foodName,
       amount: amount ?? this.amount,
+      unit: unit ?? this.unit,
       kcal: kcal ?? this.kcal,
       proteinG: proteinG ?? this.proteinG,
       carbsG: carbsG ?? this.carbsG,

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'database/food_database.dart';
 import 'models/tables/food.dart';
 import 'screens/homepage_placeholder.dart';
-import 'widgets/app_colors.dart';
+import 'widgets/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -103,10 +103,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Kalorická kalkulačka',
-      theme: ThemeData(
-        scaffoldBackgroundColor: AppColors.background,
-        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.green),
-      ),
+      theme: AppTheme.light(),
       home: const HomepagePlaceholder(),
     );
   }

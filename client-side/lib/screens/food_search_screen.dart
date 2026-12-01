@@ -8,7 +8,11 @@ import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
-import 'detail_jidla_screen.dart';
+import '../widgets/app_tokens.dart';
+import '../widgets/primitives/app_form_scaffold.dart';
+import '../widgets/primitives/app_search_bar.dart';
+import '../widgets/primitives/app_search_states.dart';
+import 'food_detail_screen.dart';
 
 /// Search screen for finding catalog and custom foods to log into the diary.
 ///
@@ -42,7 +46,6 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
   Timer? _debounce;
   int _searchToken = 0;
   bool _loading = false;
-  bool _hasFocus = false;
   String? _error;
   List<FoodSearchResult> _results = const [];
 
@@ -50,24 +53,11 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
       widget.foodSearchService ?? FoodSearchService();
 
   @override
-  void initState() {
-    super.initState();
-    _searchFocusNode.addListener(_onFocusChange);
-  }
-
-  @override
   void dispose() {
     _debounce?.cancel();
-    _searchFocusNode.removeListener(_onFocusChange);
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
-  }
-
-  void _onFocusChange() {
-    if (mounted) {
-      setState(() => _hasFocus = _searchFocusNode.hasFocus);
-    }
   }
 
   void _onQueryChanged(String value) {
@@ -150,7 +140,7 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     final savedEntry = await Navigator.push<DiaryEntry>(
       context,
       MaterialPageRoute(
-        builder: (_) => DetailJidlaScreen(
+        builder: (_) => FoodDetailScreen(
           food: food,
           selectedDate: widget.selectedDate,
           initialMealType: widget.initialMealType,
@@ -164,12 +154,6 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     }
   }
 
-  static String _formatCount(int count) {
-    if (count == 1) return '1 výsledek';
-    if (count >= 2 && count <= 4) return '$count výsledky';
-    return '$count výsledků';
-  }
-
   static String _formatKcal(double kcal) {
     if (kcal == kcal.roundToDouble()) {
       return kcal.toInt().toString();
@@ -179,17 +163,23 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
+    return AppFormScaffold(
+      header: const AppScreenHeader(
+        title: 'Hledat jídlo',
+        showDates: false,
+      ),
+      scrollable: false,
+      bodyPadding: EdgeInsets.zero,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppScreenHeader(
-            title: 'Hledat jídlo',
-            showDates: false,
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.pageHorizontal,
+              AppSpacing.pageVertical,
+              AppSpacing.pageHorizontal,
+              AppSpacing.itemGap,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -208,98 +198,42 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
   }
 
   Widget _buildSearchBar() {
-    final hasText = _searchController.text.isNotEmpty;
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: _hasFocus ? AppColors.green : AppColors.border,
-          width: _hasFocus ? 1.5 : 1,
+    return AppSearchBar(
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      hintText: 'Hledat potravinu...',
+      onChanged: _onQueryChanged,
+      onClear: _clearQuery,
+      onSubmitted: (val) {
+        _debounce?.cancel();
+        _runSearch(val);
+      },
+      trailing: InkWell(
+        onTap: _onScanEanPressed,
+        borderRadius: const BorderRadius.horizontal(
+          right: Radius.circular(AppRadii.pill),
         ),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(left: 14, right: 8),
-              child: Icon(
-                Icons.search,
-                color: AppColors.green,
-                size: 22,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.qr_code_scanner,
+                size: 20,
+                color: AppColors.darkGreen,
               ),
-            ),
-            Expanded(
-              child: TextField(
-                controller: _searchController,
-                focusNode: _searchFocusNode,
-                onChanged: _onQueryChanged,
-                textInputAction: TextInputAction.search,
-                onTapOutside: (_) =>
-                    FocusManager.instance.primaryFocus?.unfocus(),
-                onSubmitted: (val) {
-                  _debounce?.cancel();
-                  _runSearch(val);
-                },
-                style: const TextStyle(
-                  fontSize: 16,
+              SizedBox(height: 2),
+              Text(
+                'Skenovat EAN',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.darkGreen,
                 ),
-                decoration: const InputDecoration(
-                  hintText: 'Hledat potravinu...',
-                  hintStyle: TextStyle(color: AppColors.hint),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 14),
-                ),
               ),
-            ),
-            if (hasText)
-              IconButton(
-                onPressed: _clearQuery,
-                tooltip: 'Vymazat',
-                icon: const Icon(
-                  Icons.close,
-                  size: 19,
-                  color: AppColors.muted,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              ),
-            Container(
-              width: 1,
-              margin: const EdgeInsets.symmetric(vertical: 10),
-              color: AppColors.border,
-            ),
-            InkWell(
-              onTap: _onScanEanPressed,
-              borderRadius: const BorderRadius.horizontal(
-                right: Radius.circular(24),
-              ),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.qr_code_scanner,
-                      size: 20,
-                      color: AppColors.darkGreen,
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Skenovat EAN',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -309,49 +243,17 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     if (_searchController.text.trim().isEmpty) {
       return const SizedBox.shrink();
     }
-    return Row(
-      children: [
-        const Text(
-          'Nalezená jídla ',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: AppColors.darkGreen,
-          ),
-        ),
-        Text(
-          '(${_formatCount(_results.length)})',
-          style: const TextStyle(
-            fontSize: 15,
-            color: AppColors.muted,
-          ),
-        ),
-      ],
+    return AppSearchResultsHeader(
+      label: 'Nalezená jídla',
+      count: _results.length,
     );
   }
 
   Widget _buildResultsBody() {
     if (_searchController.text.trim().isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.search, size: 42, color: AppColors.muted),
-              SizedBox(height: 10),
-              Text(
-                'Začněte psát název potraviny.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return const AppSearchStatusView(
+        icon: Icons.search,
+        title: 'Začněte psát název potraviny.',
       );
     }
 
@@ -375,41 +277,19 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     }
 
     if (_results.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.search_off, size: 42, color: AppColors.muted),
-              SizedBox(height: 10),
-              Text(
-                'Nebyla nalezena žádná jídla.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.darkGreen,
-                ),
-              ),
-              SizedBox(height: 4),
-              Text(
-                'Zkuste upravit hledaný výraz.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppColors.muted,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return const AppSearchStatusView(
+        icon: Icons.search_off,
+        title: 'Nebyla nalezena žádná jídla.',
+        subtitle: 'Zkuste upravit hledaný výraz.',
+        titleColor: AppColors.darkGreen,
+        titleWeight: FontWeight.w600,
       );
     }
 
     return SafeArea(
       top: false,
       child: ListView.separated(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         itemCount: _results.length,
         separatorBuilder: (_, _) => const Divider(
@@ -471,19 +351,7 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            Container(
-              width: 36,
-              height: 36,
-              decoration: const BoxDecoration(
-                color: AppColors.lightGreen,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.chevron_right,
-                size: 22,
-                color: AppColors.green,
-              ),
-            ),
+            const AppSearchResultChevron(),
           ],
         ),
       ),

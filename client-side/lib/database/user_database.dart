@@ -28,7 +28,7 @@ class UserDatabase {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -92,6 +92,57 @@ class UserDatabase {
             'ALTER TABLE DiaryEntry ADD COLUMN $col REAL NOT NULL DEFAULT 0',
           );
         }
+      }
+    }
+    if (oldVersion < 4) {
+      final cols = await db.rawQuery('PRAGMA table_info(WaterLog)');
+      final colNames = cols.map((c) => c['name'] as String).toSet();
+      if (!colNames.contains('is_pure_water') ||
+          !colNames.contains('diary_entry_id')) {
+        await db.transaction((txn) async {
+          await txn.execute('''
+            CREATE TABLE WaterLog_new (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              amount_ml REAL NOT NULL,
+              date TEXT NOT NULL,
+              is_pure_water INTEGER NOT NULL DEFAULT 1,
+              diary_entry_id INTEGER,
+              FOREIGN KEY (diary_entry_id) REFERENCES DiaryEntry (id) ON DELETE CASCADE
+            )
+          ''');
+          await txn.execute('''
+            INSERT INTO WaterLog_new (id, amount_ml, date, is_pure_water, diary_entry_id)
+            SELECT id, amount_ml, date, 1, NULL FROM WaterLog
+          ''');
+          await txn.execute('''
+            INSERT INTO WaterLog_new (amount_ml, date, is_pure_water, diary_entry_id)
+            SELECT amount, date, 0, id
+            FROM DiaryEntry
+            WHERE is_fluid_intake = 1 AND amount > 0
+          ''');
+          await txn.execute('DROP TABLE WaterLog');
+          await txn.execute('ALTER TABLE WaterLog_new RENAME TO WaterLog');
+          await txn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_water_date ON WaterLog (date)',
+          );
+          await txn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_water_diary_entry ON WaterLog (diary_entry_id)',
+          );
+        });
+      }
+    }
+    if (oldVersion < 5) {
+      final cols = await db.rawQuery('PRAGMA table_info(DiaryEntry)');
+      final colNames = cols.map((c) => c['name'] as String).toSet();
+      if (!colNames.contains('unit')) {
+        await db.transaction((txn) async {
+          await txn.execute(
+            "ALTER TABLE DiaryEntry ADD COLUMN unit TEXT NOT NULL DEFAULT 'g'",
+          );
+          await txn.execute(
+            "UPDATE DiaryEntry SET unit = 'ml' WHERE is_fluid_intake = 1",
+          );
+        });
       }
     }
   }
@@ -182,6 +233,7 @@ await db.execute('''
         meal_id INTEGER,
         food_name TEXT NOT NULL,
         amount REAL NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'g',
         kcal REAL NOT NULL,
         protein_g REAL NOT NULL,
         carbs_g REAL NOT NULL,
@@ -237,15 +289,21 @@ await db.execute('''
 
     await db.execute('CREATE INDEX idx_measurement_date ON BodyMeasurement (date)');
   
-  await db.execute('''
+    await db.execute('''
       CREATE TABLE WaterLog (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         amount_ml REAL NOT NULL,
-        date TEXT NOT NULL
+        date TEXT NOT NULL,
+        is_pure_water INTEGER NOT NULL DEFAULT 1,
+        diary_entry_id INTEGER,
+        FOREIGN KEY (diary_entry_id) REFERENCES DiaryEntry (id) ON DELETE CASCADE
       )
     ''');
 
     await db.execute('CREATE INDEX idx_water_date ON WaterLog (date)');
+    await db.execute(
+      'CREATE INDEX idx_water_diary_entry ON WaterLog (diary_entry_id)',
+    );
   }
   // --- CRUD for CustomFood ---
 
@@ -428,9 +486,53 @@ Future<int> insertCustomFood(CustomFood food) async {
 
   // --- CRUD for DiaryEntry ---
 
+  Future<void> _syncDiaryFluidLog(
+    Transaction txn,
+    DiaryEntry entry,
+    int entryId,
+  ) async {
+    if (entry.isFluidIntake && entry.amount > 0) {
+      final existing = await txn.query(
+        'WaterLog',
+        columns: ['id'],
+        where: 'diary_entry_id = ?',
+        whereArgs: [entryId],
+        limit: 1,
+      );
+      final logMap = WaterLog(
+        amountMl: entry.amount,
+        date: entry.date,
+        isPureWater: false,
+        diaryEntryId: entryId,
+      ).toMap();
+      if (existing.isEmpty) {
+        await txn.insert('WaterLog', logMap);
+      } else {
+        await txn.update(
+          'WaterLog',
+          logMap,
+          where: 'diary_entry_id = ?',
+          whereArgs: [entryId],
+        );
+      }
+    } else {
+      await txn.delete(
+        'WaterLog',
+        where: 'diary_entry_id = ?',
+        whereArgs: [entryId],
+      );
+    }
+  }
+
   Future<int> insertDiaryEntry(DiaryEntry entry) async {
     final db = await database;
-    final id = await db.insert('DiaryEntry', entry.toMap());
+    final id = await db.transaction((txn) async {
+      final insertedId = await txn.insert('DiaryEntry', entry.toMap());
+      if (entry.isFluidIntake && entry.amount > 0) {
+        await _syncDiaryFluidLog(txn, entry, insertedId);
+      }
+      return insertedId;
+    });
     // Marks the food in food.db as used (only for foods from the catalog).
     // Best-effort: failure on food.db must not fail an already-saved diary entry.
     if (entry.customFoodId == null && entry.foodId > 0) {
@@ -453,13 +555,22 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   Future<int> updateDiaryEntry(DiaryEntry entry) async {
+    final entryId = entry.id;
+    if (entryId == null) return 0;
+
     final db = await database;
-    return await db.update(
-      'DiaryEntry',
-      entry.toMap(),
-      where: 'id = ?',
-      whereArgs: [entry.id],
-    );
+    return await db.transaction((txn) async {
+      final updated = await txn.update(
+        'DiaryEntry',
+        entry.toMap(),
+        where: 'id = ?',
+        whereArgs: [entryId],
+      );
+      if (updated > 0) {
+        await _syncDiaryFluidLog(txn, entry, entryId);
+      }
+      return updated;
+    });
   }
 
   Future<int> deleteDiaryEntry(int id) async {
@@ -679,6 +790,70 @@ Future<int> insertCustomFood(CustomFood food) async {
     return await db.insert('WaterLog', log.toMap());
   }
 
+  /// Adds or subtracts pure water for [date], maintaining at most one
+  /// pure-water row per date and clamping the total at 0.0 ml.
+  Future<double> adjustPureWater({
+    required String date,
+    required double deltaMl,
+  }) async {
+    final db = await database;
+    return await db.transaction((txn) async {
+      final rows = await txn.query(
+        'WaterLog',
+        where: 'date = ? AND is_pure_water = 1 AND diary_entry_id IS NULL',
+        whereArgs: [date],
+        orderBy: 'id ASC',
+      );
+
+      final currentTotal = rows.fold<double>(
+        0.0,
+        (sum, row) => sum + (row['amount_ml'] as num).toDouble(),
+      );
+      final newTotal = (currentTotal + deltaMl).clamp(0.0, double.infinity);
+
+      if (rows.isEmpty) {
+        if (newTotal > 0) {
+          await txn.insert(
+            'WaterLog',
+            WaterLog(
+              amountMl: newTotal,
+              date: date,
+              isPureWater: true,
+            ).toMap(),
+          );
+        }
+        return newTotal;
+      }
+
+      final primaryId = rows.first['id'] as int;
+      if (rows.length > 1) {
+        await txn.delete(
+          'WaterLog',
+          where:
+              'date = ? AND is_pure_water = 1 AND diary_entry_id IS NULL AND id != ?',
+          whereArgs: [date, primaryId],
+        );
+      }
+
+      if (newTotal <= 0) {
+        await txn.delete(
+          'WaterLog',
+          where: 'id = ?',
+          whereArgs: [primaryId],
+        );
+        return 0.0;
+      }
+
+      await txn.update(
+        'WaterLog',
+        {'amount_ml': newTotal},
+        where: 'id = ?',
+        whereArgs: [primaryId],
+      );
+      return newTotal;
+    });
+  }
+
   Future<List<WaterLog>> getWaterLogsByDate(String date) async {
     final db = await database;
     final maps = await db.query(
@@ -690,14 +865,67 @@ Future<int> insertCustomFood(CustomFood food) async {
     return maps.map((m) => WaterLog.fromMap(m)).toList();
   }
 
-  Future<double> getTotalWaterMlByDate(String date) async {
+  Future<WaterLog?> getWaterLogByDiaryEntryId(int diaryEntryId) async {
+    final db = await database;
+    final maps = await db.query(
+      'WaterLog',
+      where: 'diary_entry_id = ?',
+      whereArgs: [diaryEntryId],
+      limit: 1,
+    );
+    if (maps.isEmpty) return null;
+    return WaterLog.fromMap(maps.first);
+  }
+
+  Future<double> _sumWaterLogs(
+    String where,
+    List<Object?> whereArgs,
+  ) async {
     final db = await database;
     final result = await db.rawQuery(
-      'SELECT SUM(amount_ml) AS total FROM WaterLog WHERE date = ?',
-      [date],
+      'SELECT SUM(amount_ml) AS total FROM WaterLog WHERE $where',
+      whereArgs,
     );
     final total = result.first['total'];
     return total == null ? 0.0 : (total as num).toDouble();
+  }
+
+  Future<double> getTotalWaterMlByDate(String date) {
+    return _sumWaterLogs('date = ?', [date]);
+  }
+
+  Future<double> getPureWaterMlByDate(String date) {
+    return _sumWaterLogs('date = ? AND is_pure_water = 1', [date]);
+  }
+
+  Future<double> getOtherDrinksMlByDate(String date) {
+    return _sumWaterLogs('date = ? AND is_pure_water = 0', [date]);
+  }
+
+  Future<({double pureWaterMl, double otherDrinksMl})>
+      getHydrationSummaryByDate(String date) async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT is_pure_water, COALESCE(SUM(amount_ml), 0) AS total
+      FROM WaterLog
+      WHERE date = ?
+      GROUP BY is_pure_water
+      ''',
+      [date],
+    );
+    double pureWaterMl = 0.0;
+    double otherDrinksMl = 0.0;
+    for (final row in rows) {
+      final isPure = (row['is_pure_water'] as int? ?? 1) == 1;
+      final total = (row['total'] as num?)?.toDouble() ?? 0.0;
+      if (isPure) {
+        pureWaterMl += total;
+      } else {
+        otherDrinksMl += total;
+      }
+    }
+    return (pureWaterMl: pureWaterMl, otherDrinksMl: otherDrinksMl);
   }
 
   Future<int> updateWaterLog(WaterLog log) async {
@@ -717,5 +945,24 @@ Future<int> insertCustomFood(CustomFood food) async {
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  /// Returns all dates (`YYYY-MM-DD`) in [year]/[month] that contain at least
+  /// one logged food entry, activity log, or positive fluid log.
+  Future<Set<String>> getDatesWithEntriesInMonth(int year, int month) async {
+    final db = await database;
+    final prefix =
+        '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}-%';
+    final rows = await db.rawQuery(
+      '''
+      SELECT date FROM DiaryEntry WHERE date LIKE ?
+      UNION
+      SELECT date FROM ActivityLog WHERE date LIKE ?
+      UNION
+      SELECT date FROM WaterLog WHERE date LIKE ? AND amount_ml > 0
+      ''',
+      [prefix, prefix, prefix],
+    );
+    return rows.map((row) => row['date'] as String).toSet();
   }
 }

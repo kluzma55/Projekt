@@ -1,0 +1,119 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../app_colors.dart';
+import 'app_text_field.dart';
+import '../app_tokens.dart';
+
+/// Responsive row pairing a left label (and optional [subtitle]) with an
+/// inline numeric [AppTextField] on the right.
+///
+/// Uses flexible sizing constrained by [minFieldWidth]..[maxFieldWidth]
+/// instead of a fixed pixel width so labels remain legible across narrow
+/// screens and large system font scales.
+class AppLabeledInputRow extends StatelessWidget {
+  final String label;
+  final String? subtitle;
+  final String hintText;
+  final String unit;
+  final TextEditingController controller;
+  final bool enabled;
+  final bool integerOnly;
+  final double minFieldWidth;
+  final double maxFieldWidth;
+  final double borderRadius;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+
+  const AppLabeledInputRow({
+    super.key,
+    required this.label,
+    this.subtitle,
+    required this.hintText,
+    required this.unit,
+    required this.controller,
+    this.enabled = true,
+    this.integerOnly = false,
+    this.minFieldWidth = 104.0,
+    this.maxFieldWidth = 152.0,
+    this.borderRadius = AppRadii.chip,
+    this.validator,
+    this.onChanged,
+    this.inputFormatters,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          flex: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: AppTextStyles.body),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.hint,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.itemGap),
+        Flexible(
+          flex: 2,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: minFieldWidth,
+              maxWidth: maxFieldWidth,
+            ),
+            child: AppTextField(
+              controller: controller,
+              enabled: enabled,
+              onChanged: onChanged,
+              keyboardType: integerOnly
+                  ? TextInputType.number
+                  : const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: false,
+                    ),
+              inputFormatters: inputFormatters,
+              textAlign: TextAlign.right,
+              hintText: hintText,
+              hintStyle: const TextStyle(
+                color: AppColors.hint,
+                fontStyle: FontStyle.italic,
+              ),
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(left: 6, right: 10),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 30),
+                  child: Text(
+                    unit,
+                    textAlign: TextAlign.left,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+              borderRadius: borderRadius,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: AppSpacing.inputVertical,
+              ),
+              errorStyle: const TextStyle(fontSize: 11),
+              validator: validator,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

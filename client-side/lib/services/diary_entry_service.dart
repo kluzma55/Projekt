@@ -11,10 +11,13 @@ enum DiaryEntryError {
   /// Selected catalog food is inactive (soft-deleted) and cannot be logged.
   foodInactive,
 
-  /// Amount is below the minimum allowed value (0.1).
+  /// Amount is below the minimum allowed value (1).
   invalidAmount,
 
-  /// Amount is not a valid number (contains invalid characters).
+  /// Amount exceeds the maximum allowed value (20000).
+  amountTooLarge,
+
+  /// Amount is not a valid whole number (contains invalid characters).
   invalidAmountFormat,
 
   /// Date is not in YYYY-MM-DD format.
@@ -42,7 +45,8 @@ class DiaryEntryValidationResult {
 /// 2. Recalculation of nutritional values by amount
 /// 3. Saving the entry to app.db (DiaryEntry table)
 class DiaryEntryService {
-  static const double minAmount = 0.1;
+  static const double minAmount = 1.0;
+  static const double maxAmount = 20000.0;
 
   final UserDatabase _userDb;
   final FoodDatabase _foodDb;
@@ -74,12 +78,14 @@ class DiaryEntryService {
       errors.add(DiaryEntryError.foodInactive);
     }
 
-    // 2. Amount validation
+    // 2. Amount validation (whole integers >= 1)
     final parsedAmount = _parseAmount(amountText);
     if (parsedAmount == null) {
       errors.add(DiaryEntryError.invalidAmountFormat);
     } else if (parsedAmount < minAmount) {
       errors.add(DiaryEntryError.invalidAmount);
+    } else if (parsedAmount > maxAmount) {
+      errors.add(DiaryEntryError.amountTooLarge);
     }
 
     // 3. Date validation
@@ -147,6 +153,60 @@ class DiaryEntryService {
     return DiaryEntryValidationResult(entry: savedEntry, errors: const []);
   }
 
+  /// Validates inputs, recalculates nutritional values, and updates an
+  /// existing [existingEntry] in app.db without creating a new row.
+  Future<DiaryEntryValidationResult> updateEntry({
+    required DiaryEntry existingEntry,
+    required FoodSearchResult selectedFood,
+    required String amountText,
+    required String mealType,
+    bool isFluidIntake = false,
+  }) async {
+    final activeFood = selectedFood.isActive
+        ? selectedFood
+        : FoodSearchResult(
+            id: selectedFood.id,
+            name: selectedFood.name,
+            source: selectedFood.source,
+            kcalPer100: selectedFood.kcalPer100,
+            proteinPer100: selectedFood.proteinPer100,
+            carbsPer100: selectedFood.carbsPer100,
+            fatPer100: selectedFood.fatPer100,
+            sugarsPer100: selectedFood.sugarsPer100,
+            saturatedFatPer100: selectedFood.saturatedFatPer100,
+            fibersPer100: selectedFood.fibersPer100,
+            saltPer100: selectedFood.saltPer100,
+            unit: selectedFood.unit,
+            ean: selectedFood.ean,
+            isActive: true,
+          );
+
+    final validation = validate(
+      selectedFood: activeFood,
+      amountText: amountText,
+      mealType: mealType,
+      date: existingEntry.date,
+      isFluidIntake: isFluidIntake,
+    );
+
+    if (!validation.isValid || validation.entry == null) {
+      return validation;
+    }
+
+    final updatedEntry = validation.entry!.copyWith(
+      id: existingEntry.id,
+      foodId: existingEntry.foodId,
+      customFoodId: existingEntry.customFoodId,
+      mealId: existingEntry.mealId,
+      foodName: existingEntry.foodName,
+      unit: existingEntry.unit,
+      date: existingEntry.date,
+    );
+
+    await _userDb.updateDiaryEntry(updatedEntry);
+    return DiaryEntryValidationResult(entry: updatedEntry, errors: const []);
+  }
+
   // ---------------------------------------------------------------------------
   // Recalculation of nutritional values (for UI preview)
   // ---------------------------------------------------------------------------
@@ -180,6 +240,7 @@ class DiaryEntryService {
       customFoodId: food.source == FoodSource.custom ? food.id : null,
       foodName: food.name,
       amount: amount,
+      unit: food.unit.trim().isNotEmpty ? food.unit.trim() : 'g',
       kcal: nutrition['kcal']!,
       proteinG: nutrition['protein_g']!,
       carbsG: nutrition['carbs_g']!,
@@ -194,12 +255,10 @@ class DiaryEntryService {
     );
   }
 
-  /// Attempts to parse text input into a positive number.
-  /// Accepts both comma and dot as decimal separator.
-  /// Returns null on invalid format.
+  /// Attempts to parse text input into a whole integer.
+  /// Returns null on invalid or non-integer format.
   double? _parseAmount(String text) {
-    final cleaned = text.trim().replaceAll(',', '.');
-    return double.tryParse(cleaned);
+    return int.tryParse(text.trim())?.toDouble();
   }
 
   /// Verifies that [date] is in YYYY-MM-DD format and is a valid date.

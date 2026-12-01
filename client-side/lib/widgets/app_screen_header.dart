@@ -25,9 +25,9 @@ import 'app_colors.dart';
 /// ```
 ///
 /// - [showDates] defaults to `true`. Set it to `false` to hide the green date
-///   pill while preserving the exact same header height and title spacing.
+///   pill while preserving the exact same header height.
 /// - [onBack] defaults to `Navigator.maybePop(context)`. Pass a custom callback
-///   if `< Zpět` should jump to a specific route (e.g. `popUntil(isFirst)`).
+///   if the back button should jump to a specific route (e.g. `popUntil(isFirst)`).
 class AppScreenHeader extends StatelessWidget {
   final String title;
 
@@ -69,55 +69,59 @@ class AppScreenHeader extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      TextButton.icon(
-                        onPressed:
-                            onBack ?? () => Navigator.maybePop(context),
-                        icon: const Icon(Icons.chevron_left, size: 22),
-                        label: const Text('Zpět'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.green,
-                          padding: EdgeInsets.zero,
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      if (showDates)
-                        _datePill(_formatDate(cre))
-                      else
-                        // Keep identical row height when date pill is hidden.
-                        ExcludeSemantics(
-                          child: Opacity(
-                            opacity: 0,
-                            child: _pillHeightPlaceholder(),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.darkGreen,
-                      height: 1.05,
+                  IconButton(
+                    onPressed: onBack ?? () => Navigator.maybePop(context),
+                    icon: const Icon(Icons.chevron_left, size: 28),
+                    color: AppColors.darkGreen,
+                    tooltip: 'Zpět',
+                    padding: const EdgeInsets.all(4),
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
                     ),
                   ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.darkGreen,
+                          height: 1.05,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (showDates)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: _datePill(_formatDate(cre)),
+                      ),
+                    )
+                  else
+                    // Keep identical row height when date pill is hidden.
+                    ExcludeSemantics(
+                      child: Opacity(
+                        opacity: 0,
+                        child: _pillHeightPlaceholder(),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -160,16 +164,16 @@ class AppScreenHeader extends StatelessWidget {
         children: [
           const Icon(
             Icons.calendar_month_outlined,
-            size: 15,
+            size: 16,
             color: AppColors.green,
           ),
           const SizedBox(width: 5),
           Text(
             label,
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               color: AppColors.darkGreen,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ],

@@ -482,10 +482,10 @@ void main() {
       expect(result.errors, contains(DiaryEntryError.invalidAmount));
     });
 
-    test('vrátí chybu při množství menším než 0.1', () {
+    test('vrátí chybu při množství menším než 1', () {
       final result = service.validate(
         selectedFood: testFood,
-        amountText: '0.05',
+        amountText: '0',
         mealType: DiaryEntry.breakfast,
         date: '2026-11-27',
       );
@@ -493,7 +493,7 @@ void main() {
 
       final minResult = service.validate(
         selectedFood: testFood,
-        amountText: '0.1',
+        amountText: '1',
         mealType: DiaryEntry.breakfast,
         date: '2026-11-27',
       );
@@ -510,15 +510,22 @@ void main() {
       expect(result.errors, contains(DiaryEntryError.invalidAmountFormat));
     });
 
-    test('přijme čárku jako desetinný oddělovač', () {
-      final result = service.validate(
+    test('odmítne desetinné číslo jako neplatný formát', () {
+      final dotResult = service.validate(
+        selectedFood: testFood,
+        amountText: '150.5',
+        mealType: DiaryEntry.breakfast,
+        date: '2026-11-27',
+      );
+      expect(dotResult.errors, contains(DiaryEntryError.invalidAmountFormat));
+
+      final commaResult = service.validate(
         selectedFood: testFood,
         amountText: '150,5',
         mealType: DiaryEntry.breakfast,
         date: '2026-11-27',
       );
-      expect(result.isValid, isTrue);
-      expect(result.entry?.amount, closeTo(150.5, 0.001));
+      expect(commaResult.errors, contains(DiaryEntryError.invalidAmountFormat));
     });
 
     test('vrátí chybu při neplatném datu', () {
