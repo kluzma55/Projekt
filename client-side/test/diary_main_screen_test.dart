@@ -598,6 +598,13 @@ void main() {
     expect(find.text('Běh'), findsOneWidget);
     expect(find.text('30 min · 5 km'), findsOneWidget);
     expect(find.text('Jablko'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('diary_activities_section')),
+        matching: find.byIcon(Icons.directions_run),
+      ),
+      findsNothing,
+    );
 
     // Basal metabolism explanation is hidden behind the (i) icon and opens on tap.
     const basalExplanation =

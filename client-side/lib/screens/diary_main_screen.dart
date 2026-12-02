@@ -307,20 +307,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     return amount.toStringAsFixed(1).replaceAll('.', ',');
   }
 
-  static IconData _iconForActivity(String name) {
-    final lower = name.toLowerCase();
-    if (lower.contains('běh')) return Icons.directions_run;
-    if (lower.contains('chůze')) return Icons.directions_walk;
-    if (lower.contains('kolo') || lower.contains('cykl')) {
-      return Icons.directions_bike;
-    }
-    if (lower.contains('plav')) return Icons.pool;
-    if (lower.contains('jóga') || lower.contains('protaž')) {
-      return Icons.self_improvement;
-    }
-    return Icons.fitness_center;
-  }
-
   @override
   Widget build(BuildContext context) {
     return AppFormScaffold(
@@ -489,9 +475,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
                 : '${log.durationMinutes} min',
             kcalText: '${log.burnedKcal.round()}',
             kcalColor: AppColors.activityAmber,
-            leadingIcon: _iconForActivity(log.activityName),
-            iconBgColor: AppColors.activitySoftAmber,
-            iconColor: AppColors.activityAmber,
             onTap: () => _onEditActivityLog(log),
             confirmDismiss: (_) => _confirmDeleteActivityLog(log),
             onDismissed: () => _onActivityLogDismissed(log),
