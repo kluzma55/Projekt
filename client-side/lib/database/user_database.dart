@@ -28,7 +28,7 @@ class UserDatabase {
 
     return await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -153,6 +153,15 @@ class UserDatabase {
         );
       }
     }
+    if (oldVersion < 7) {
+      final columns = await db.rawQuery('PRAGMA table_info(UserProfile)');
+      if (!columns.any((column) => column['name'] == 'daily_kcal_expenditure_goal')) {
+        await db.execute(
+          'ALTER TABLE UserProfile ADD COLUMN daily_kcal_expenditure_goal '
+          'REAL NOT NULL DEFAULT ${UserProfile.defaultDailyKcalExpenditureGoal}',
+        );
+      }
+    }
   }
 // insertion of basic activities into the Activity table (can be modified further)
   Future<void> _seedDefaultActivities(Database db) async {
@@ -185,6 +194,7 @@ class UserDatabase {
         age INTEGER NOT NULL,
         gender TEXT NOT NULL,
         daily_kcal_goal REAL NOT NULL,
+        daily_kcal_expenditure_goal REAL NOT NULL DEFAULT ${UserProfile.defaultDailyKcalExpenditureGoal},
         daily_protein_goal REAL NOT NULL,
         daily_carbs_goal REAL NOT NULL,
         daily_fat_goal REAL NOT NULL,

@@ -54,9 +54,7 @@ class AppActionRowButton extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                  style: AppTextStyles.actionButtonLabel.copyWith(
                     color: AppColors.darkGreen,
                   ),
                 ),

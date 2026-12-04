@@ -308,79 +308,89 @@ await userDb.insertBodyMeasurement(
   );
 
   });
-  test('Migrace app.db z verze 5 zachová profil a přidá cílovou váhu', () async {
-    final dbPath = p.join(await getDatabasesPath(), 'app.db');
-    final legacyProfile = {
-      'id': 42,
-      'server_user_id': 123,
-      'email': 'profile@example.com',
-      'name': 'Market',
-      'weight_kg': 62.5,
-      'height_cm': 170.0,
-      'age': 22,
-      'gender': 'F',
-      'daily_kcal_goal': 2000.0,
-      'daily_protein_goal': 120.0,
-      'daily_carbs_goal': 230.0,
-      'daily_fat_goal': 65.0,
-      'daily_water_goal_ml': 2000.0,
-    };
-    final legacyDb = await openDatabase(
-      dbPath,
-      version: 5,
-      onCreate: (db, _) async {
-        await db.execute('''
-          CREATE TABLE UserProfile (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            server_user_id INTEGER,
-            email TEXT,
-            name TEXT NOT NULL,
-            weight_kg REAL NOT NULL,
-            height_cm REAL NOT NULL,
-            age INTEGER NOT NULL,
-            gender TEXT NOT NULL,
-            daily_kcal_goal REAL NOT NULL,
-            daily_protein_goal REAL NOT NULL,
-            daily_carbs_goal REAL NOT NULL,
-            daily_fat_goal REAL NOT NULL,
-            daily_water_goal_ml REAL NOT NULL
-          )
-        ''');
-        await db.insert('UserProfile', legacyProfile);
-      },
-    );
-    await legacyDb.close();
+  for (final legacyVersion in [5, 6]) {
+    test('Migrace app.db z verze $legacyVersion zachová profil a doplní cíle', () async {
+      final dbPath = p.join(await getDatabasesPath(), 'app.db');
+      final legacyProfile = {
+        'id': 42,
+        'server_user_id': 123,
+        'email': 'profile@example.com',
+        'name': 'Market',
+        'weight_kg': 62.5,
+        if (legacyVersion == 6) 'target_weight_kg': 61.0,
+        'height_cm': 170.0,
+        'age': 22,
+        'gender': 'F',
+        'daily_kcal_goal': 2000.0,
+        'daily_protein_goal': 120.0,
+        'daily_carbs_goal': 230.0,
+        'daily_fat_goal': 65.0,
+        'daily_water_goal_ml': 2000.0,
+      };
+      final legacyDb = await openDatabase(
+        dbPath,
+        version: legacyVersion,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE UserProfile (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              server_user_id INTEGER,
+              email TEXT,
+              name TEXT NOT NULL,
+              weight_kg REAL NOT NULL,
+              ${legacyVersion == 6 ? 'target_weight_kg REAL,' : ''}
+              height_cm REAL NOT NULL,
+              age INTEGER NOT NULL,
+              gender TEXT NOT NULL,
+              daily_kcal_goal REAL NOT NULL,
+              daily_protein_goal REAL NOT NULL,
+              daily_carbs_goal REAL NOT NULL,
+              daily_fat_goal REAL NOT NULL,
+              daily_water_goal_ml REAL NOT NULL
+            )
+          ''');
+          await db.insert('UserProfile', legacyProfile);
+        },
+      );
+      await legacyDb.close();
 
-    final userDb = UserDatabase.instance;
-    expect(await (await userDb.database).getVersion(), 6);
-    final profile = await userDb.getUserProfile();
-    expect(profile?.toMap(), {...legacyProfile, 'target_weight_kg': null});
+      final userDb = UserDatabase.instance;
+      expect(await (await userDb.database).getVersion(), 7);
+      final profile = await userDb.getUserProfile();
+      expect(profile?.toMap(), {
+        ...legacyProfile,
+        'target_weight_kg': legacyVersion == 6 ? 61.0 : null,
+        'daily_kcal_expenditure_goal': 2500.0,
+      });
 
-    await userDb.saveUserProfile(
-      (current) => UserProfile.fromMap({
-        ...current!.toMap(),
+      await userDb.saveUserProfile(
+        (current) => UserProfile.fromMap({
+          ...current!.toMap(),
+          'name': 'Aktualizovaný profil',
+        }),
+      );
+      await userDb.saveUserProfile(
+        (current) => UserProfile.fromMap({
+          ...current!.toMap(),
+          'target_weight_kg': 60.5,
+          'daily_kcal_expenditure_goal': 2875.0,
+        }),
+      );
+      await userDb.close();
+
+      final expected = {
+        ...legacyProfile,
         'name': 'Aktualizovaný profil',
-      }),
-    );
-    await userDb.saveUserProfile(
-      (current) => UserProfile.fromMap({
-        ...current!.toMap(),
         'target_weight_kg': 60.5,
-      }),
-    );
-    await userDb.close();
+        'daily_kcal_expenditure_goal': 2875.0,
+      };
+      expect((await userDb.getUserProfile())?.toMap(), expected);
 
-    final expected = {
-      ...legacyProfile,
-      'name': 'Aktualizovaný profil',
-      'target_weight_kg': 60.5,
-    };
-    expect((await userDb.getUserProfile())?.toMap(), expected);
-
-    // A development database can already have the column while marked as v5.
-    await (await userDb.database).setVersion(5);
-    await userDb.close();
-    expect(await (await userDb.database).getVersion(), 6);
-    expect((await userDb.getUserProfile())?.toMap(), expected);
-  });
+      // A development database can already have the column while marked as v5.
+      await (await userDb.database).setVersion(5);
+      await userDb.close();
+      expect(await (await userDb.database).getVersion(), 7);
+      expect((await userDb.getUserProfile())?.toMap(), expected);
+    });
+  }
 }

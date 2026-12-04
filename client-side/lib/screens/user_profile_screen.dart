@@ -160,6 +160,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             'target_weight_kg': profile.targetWeightKg,
             'height_cm': profile.heightCm,
             'daily_kcal_goal': profile.dailyKcalGoal,
+            'daily_kcal_expenditure_goal': profile.dailyKcalExpenditureGoal,
             'daily_protein_goal': profile.dailyProteinGoal,
             'daily_carbs_goal': profile.dailyCarbsGoal,
             'daily_fat_goal': profile.dailyFatGoal,
@@ -227,6 +228,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             const Text('Profil se nepodařilo načíst.'),
             TextButton(
               onPressed: _loadProfile,
+              style: TextButton.styleFrom(
+                textStyle: AppTextStyles.actionButtonLabel,
+              ),
               child: const Text('Zkusit znovu'),
             ),
           ] else ...[
@@ -241,6 +245,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             FilledButton(
               onPressed: _saving ? null : _savePersonalDetails,
               style: FilledButton.styleFrom(
+                textStyle: AppTextStyles.primaryButtonLabel,
                 backgroundColor: AppColors.green,
                 foregroundColor: AppColors.white,
                 disabledBackgroundColor: AppColors.green,
@@ -268,7 +273,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 const Text('Moje cíle', style: AppTextStyles.sectionTitle),
                 TextButton.icon(
                   onPressed: _saving ? null : _editGoals,
-                  style: TextButton.styleFrom(foregroundColor: AppColors.green),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.green,
+                    textStyle: AppTextStyles.actionButtonLabel,
+                  ),
                   icon: const Icon(CupertinoIcons.pencil, size: 18),
                   label: const Text('Upravit'),
                 ),
@@ -365,24 +373,6 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               padding: const EdgeInsets.all(AppSpacing.cardPadding),
               child: Column(
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.track_changes, color: AppColors.green),
-                      const SizedBox(width: AppSpacing.smallGap),
-                      Expanded(
-                        child: Text(
-                          profile == null
-                              ? 'Bez nastavených cílů'
-                              : profileGoalFocus(
-                                  profile.weightKg,
-                                  targetWeight,
-                                ),
-                          style: AppTextStyles.cardTitle,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.itemGap),
                   AppEqualRow(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -448,6 +438,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           child: Icon(CupertinoIcons.flame),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: AppSpacing.itemGap),
+                    _metric(
+                      'Denní výdej',
+                      _quantity(profile?.dailyKcalExpenditureGoal, 'kcal'),
                     ),
                     const SizedBox(height: AppSpacing.itemGap),
                     const Divider(),

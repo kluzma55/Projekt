@@ -59,6 +59,16 @@ abstract class AppRadii {
 
 /// Shared typography styles matching Detail jídla across screens.
 abstract class AppTextStyles {
+  static const primaryButtonLabel = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.bold,
+  );
+
+  static const actionButtonLabel = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+  );
+
   /// Large top-level screen title (e.g., "Deník", "Zápis jídla").
   /// Used in [AppScreenHeader] and [DiaryDateHeader].
   static const screenTitle = TextStyle(

@@ -3,22 +3,22 @@ import 'package:flutter/material.dart';
 import '../models/tables/user_profile.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_tokens.dart';
-import '../widgets/primitives/app_card.dart';
 import '../widgets/primitives/app_equal_row.dart';
 import '../widgets/primitives/app_text_field.dart';
-
-String profileGoalFocus(double weight, double? target) {
-  if (target == null) return 'Bez cílové váhy';
-  if (target < weight) return 'Pozvolna zhubnout';
-  if (target > weight) return 'Pozvolna přibrat';
-  return 'Udržet váhu';
-}
 
 enum _GoalField {
   weight('Aktuální váha', 'kg', '70', 1, 500),
   target('Cílová váha', 'kg', '65', 1, 500),
   height('Výška', 'cm', '170', 30, 300),
   kcal('Denní příjem', 'kcal', '1950', 1, 20000, fractionDigits: 0),
+  expenditure(
+    'Denní výdej',
+    'kcal',
+    'Např. 2500',
+    1,
+    20000,
+    fractionDigits: 0,
+  ),
   protein('Bílkoviny', 'g', '120', 0, 2000),
   carbs('Sacharidy', 'g', '225', 0, 2000),
   fat('Tuky', 'g', '65', 0, 2000);
@@ -74,6 +74,9 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
     _GoalField.target: _controller(widget.profile.targetWeightKg),
     _GoalField.height: _controller(widget.profile.heightCm),
     _GoalField.kcal: _controller(widget.profile.dailyKcalGoal),
+    _GoalField.expenditure: _controller(
+      widget.profile.dailyKcalExpenditureGoal,
+    ),
     _GoalField.protein: _controller(widget.profile.dailyProteinGoal),
     _GoalField.carbs: _controller(widget.profile.dailyCarbsGoal),
     _GoalField.fat: _controller(widget.profile.dailyFatGoal),
@@ -143,6 +146,7 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
         targetWeightKg: _value(_GoalField.target),
         heightCm: _value(_GoalField.height)!,
         dailyKcalGoal: _value(_GoalField.kcal)!,
+        dailyKcalExpenditureGoal: _value(_GoalField.expenditure)!,
         dailyProteinGoal: _value(_GoalField.protein)!,
         dailyCarbsGoal: _value(_GoalField.carbs)!,
         dailyFatGoal: _value(_GoalField.fat)!,
@@ -164,8 +168,6 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final weight = _value(_GoalField.weight);
-    final target = _value(_GoalField.target);
     return PopScope(
       canPop: !_saving,
       child: Dialog(
@@ -212,17 +214,6 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
                 ],
                 const Text('Tělesné cíle', style: AppTextStyles.sectionTitle),
                 const SizedBox(height: AppSpacing.itemGap),
-                const Text('Zaměření', style: AppTextStyles.fieldLabel),
-                const SizedBox(height: AppSpacing.smallGap),
-                AppCard(
-                  backgroundColor: AppColors.background,
-                  borderRadius: AppRadii.chip,
-                  child: Text(
-                    weight == null ? '—' : profileGoalFocus(weight, target),
-                    style: AppTextStyles.body,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.itemGap),
                 _fieldGroup([
                   _GoalField.weight,
                   _GoalField.target,
@@ -234,6 +225,8 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
                 const Text('Kalorické cíle', style: AppTextStyles.sectionTitle),
                 const SizedBox(height: AppSpacing.itemGap),
                 _field(_GoalField.kcal),
+                const SizedBox(height: AppSpacing.itemGap),
+                _field(_GoalField.expenditure),
                 const SizedBox(height: AppSpacing.itemGap),
                 _fieldGroup([
                   _GoalField.protein,
@@ -254,6 +247,7 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
                 FilledButton(
                   onPressed: _saving ? null : _save,
                   style: FilledButton.styleFrom(
+                    textStyle: AppTextStyles.primaryButtonLabel,
                     backgroundColor: AppColors.green,
                     foregroundColor: AppColors.white,
                     minimumSize: const Size(0, 48),
@@ -323,9 +317,6 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
           ),
           errorStyle: AppTextStyles.caption.copyWith(color: AppColors.errorRed),
           validator: (value) => _validate(field, value),
-          onChanged: field == _GoalField.weight || field == _GoalField.target
-              ? (_) => setState(() {})
-              : null,
         ),
       ],
     );

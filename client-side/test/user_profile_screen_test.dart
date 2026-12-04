@@ -93,6 +93,7 @@ Future<void> _expectUpdatedSummary(WidgetTester tester, int tab) async {
   expect(card.proteinGoal, 130.5);
   expect(card.carbsGoal, 205);
   expect(card.fatGoal, 65.5);
+  expect(card.goalExpenditureKcal, 2850);
   expect(card.basalKcal, 1619);
   expect(
     tester
@@ -114,6 +115,8 @@ void main() {
     expect(_value(tester, 'Cílová váha'), '65');
     expect(_value(tester, 'Výška'), '170');
     expect(_value(tester, 'Denní příjem'), '1950');
+    expect(_value(tester, 'Denní výdej'), '2500');
+    expect(find.text('Zaměření'), findsNothing);
     expect(_value(tester, 'Bílkoviny'), '120');
     expect(_value(tester, 'Sacharidy'), '225');
     expect(_value(tester, 'Tuky'), '65');
@@ -121,6 +124,7 @@ void main() {
     await _enter(tester, 'Aktuální váha', '68,5');
     await _enter(tester, 'Cílová váha', '72.25');
     await _enter(tester, 'Denní příjem', '2100');
+    await _enter(tester, 'Denní výdej', '2750');
     await _enter(tester, 'Bílkoviny', '125,5');
     await _tap(tester, find.text('Uložit změny'));
 
@@ -129,7 +133,7 @@ void main() {
     expect(find.text('72,25 kg'), findsOneWidget);
     expect(find.text('2\u00a0100 kcal', findRichText: true), findsOneWidget);
     expect(find.text('125,5 g'), findsOneWidget);
-    expect(find.text('Pozvolna přibrat'), findsOneWidget);
+    expect(find.text('2\u00a0750 kcal'), findsOneWidget);
 
     await _open(tester);
     expect(_value(tester, 'Cílová váha'), '72,25');
@@ -160,7 +164,6 @@ void main() {
     await _enter(tester, 'Cílová váha', '75');
     await _tap(tester, find.byTooltip('Zavřít'));
     expect(find.text('65 kg'), findsOneWidget);
-    expect(find.text('Pozvolna zhubnout'), findsOneWidget);
   });
 
   testWidgets('Číselná pole odmítnou neplatné vložené hodnoty jako celek', (
@@ -187,6 +190,16 @@ void main() {
     }
 
     await _open(tester);
+    await _enter(tester, 'Denní výdej', '20001');
+    expect(_decoration(tester, 'Denní výdej')?.errorText, isNull);
+    await _tap(tester, find.text('Uložit změny'));
+    expect(_decoration(tester, 'Denní výdej')?.errorText, '1–20000 kcal');
+    await _enter(tester, 'Denní výdej', '2500');
+    expect(_decoration(tester, 'Denní výdej')?.errorText, isNull);
+    for (final text in ['-2500', '2500.5', '2500,5']) {
+      await _enter(tester, 'Denní výdej', text);
+      expect(_value(tester, 'Denní výdej'), '2500');
+    }
     for (final text in ['-1950', '1950.5', '1950,5', '2 000']) {
       await _enter(tester, 'Denní příjem', text);
       expect(_value(tester, 'Denní příjem'), '1950');
@@ -251,7 +264,6 @@ void main() {
     });
 
     await _openStoredProfile(tester);
-    expect(find.text('Bez nastavených cílů'), findsOneWidget);
     expect(find.text('70 kg'), findsNothing);
     await _enter(tester, 'Věk', '0');
     await _tap(tester, find.text('Uložit údaje'));
@@ -274,6 +286,7 @@ void main() {
       ('Cílová váha', '65'),
       ('Výška', '170'),
       ('Denní příjem', '1950'),
+      ('Denní výdej', 'Např. 2500'),
       ('Bílkoviny', '120'),
       ('Sacharidy', '225'),
       ('Tuky', '65'),
@@ -297,6 +310,11 @@ void main() {
     ]) {
       await _enter(tester, label, value);
     }
+    await _tap(tester, find.text('Uložit změny'));
+    expect(_decoration(tester, 'Denní výdej')?.errorText, 'Povinný údaj');
+    expect(await tester.runAsync(db.getUserProfile), isNull);
+    await _enter(tester, 'Denní výdej', '2700');
+    expect(_decoration(tester, 'Denní výdej')?.errorText, isNull);
     await _tap(tester, find.text('Uložit změny'));
     await _waitFor(
       tester,
@@ -338,6 +356,7 @@ void main() {
     await _open(tester);
     await _enter(tester, 'Cílová váha', '');
     await _enter(tester, 'Denní příjem', '2200');
+    await _enter(tester, 'Denní výdej', '2850');
     await _enter(tester, 'Bílkoviny', '130,5');
     await _enter(tester, 'Sacharidy', '205');
     await _enter(tester, 'Tuky', '65,5');
@@ -406,6 +425,7 @@ void main() {
         'daily_water_goal_ml': 2500.0,
         'target_weight_kg': null,
         'daily_kcal_goal': 2200.0,
+        'daily_kcal_expenditure_goal': 2850.0,
         'daily_protein_goal': 130.5,
         'daily_carbs_goal': 205.0,
         'daily_fat_goal': 65.5,
@@ -444,6 +464,7 @@ void main() {
       'Cílová váha': '66.5',
       'Výška': '172',
       'Denní příjem': '2250',
+      'Denní výdej': '2900',
       'Bílkoviny': '131',
       'Sacharidy': '210',
       'Tuky': '67,5',
@@ -475,6 +496,7 @@ void main() {
     expect(retried.targetWeightKg, 66.5);
     expect(retried.heightCm, 172);
     expect(retried.dailyKcalGoal, 2250);
+    expect(retried.dailyKcalExpenditureGoal, 2900);
     expect(retried.dailyProteinGoal, 131);
     expect(retried.dailyCarbsGoal, 210);
     expect(retried.dailyFatGoal, 67.5);
