@@ -1,0 +1,308 @@
+import 'package:calculate/database/user_database.dart';
+import 'package:calculate/models/tables/custom_food.dart';
+import 'package:calculate/models/tables/custom_meal.dart';
+import 'package:calculate/models/tables/diary_entry.dart';
+import 'package:calculate/screens/custom_food_screen.dart';
+import 'package:calculate/services/food_search_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+Future<void> _resetDatabase() async {
+  await UserDatabase.instance.close();
+  final dbPath = await getDatabasesPath();
+  await deleteDatabase('$dbPath/app.db');
+}
+
+Future<void> _pumpDb(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 150)),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+void _configurePhoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(412, 1200);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  group('CustomFood validace a datový model (AC)', () {
+    setUp(_resetDatabase);
+    tearDown(() => UserDatabase.instance.close());
+
+    test('nepovinné nutriční hodnoty se při nevyplnění uloží jako 0', () async {
+      final food = CustomFood(
+        name: 'Domácí vývar',
+        kcalPer100: 25,
+      );
+
+      final id = await UserDatabase.instance.insertCustomFood(food);
+      final saved = await UserDatabase.instance.getCustomFoodById(id);
+
+      expect(saved, isNotNull);
+      expect(saved!.name, 'Domácí vývar');
+      expect(saved.kcalPer100, 25);
+      expect(saved.proteinG, 0.0);
+      expect(saved.carbsG, 0.0);
+      expect(saved.sugarsG, 0.0);
+      expect(saved.fatG, 0.0);
+      expect(saved.saturatedFatG, 0.0);
+      expect(saved.fibersG, 0.0);
+      expect(saved.saltG, 0.0);
+    });
+
+    test('nelze uložit produkt s prázdným názvem', () async {
+      final invalid = CustomFood(name: '   ', kcalPer100: 120);
+
+      expect(
+        () => UserDatabase.instance.insertCustomFood(invalid),
+        throwsA(isA<CustomFoodValidationException>()),
+      );
+    });
+
+    test('žádná nutriční hodnota nesmí být záporná', () async {
+      final cases = <CustomFood>[
+        CustomFood(name: 'A', kcalPer100: -1),
+        CustomFood(name: 'A', kcalPer100: 100, proteinG: -0.1),
+        CustomFood(name: 'A', kcalPer100: 100, carbsG: -5),
+        CustomFood(name: 'A', kcalPer100: 100, sugarsG: -1),
+        CustomFood(name: 'A', kcalPer100: 100, fatG: -2),
+        CustomFood(name: 'A', kcalPer100: 100, saturatedFatG: -0.5),
+        CustomFood(name: 'A', kcalPer100: 100, fibersG: -1),
+        CustomFood(name: 'A', kcalPer100: 100, saltG: -0.01),
+      ];
+
+      for (final food in cases) {
+        expect(
+          () => UserDatabase.instance.insertCustomFood(food),
+          throwsA(isA<CustomFoodValidationException>()),
+        );
+      }
+    });
+
+    test('hodnota z toho cukry nesmí být vyšší než celkové sacharidy', () async {
+      final invalid = CustomFood(
+        name: 'Sušenka',
+        kcalPer100: 450,
+        carbsG: 50,
+        sugarsG: 50.1,
+      );
+
+      expect(
+        () => UserDatabase.instance.insertCustomFood(invalid),
+        throwsA(isA<CustomFoodValidationException>()),
+      );
+    });
+
+    test('hodnota z toho nasycené MK nesmí být vyšší než celkové tuky',
+        () async {
+      final invalid = CustomFood(
+        name: 'Máslo',
+        kcalPer100: 720,
+        fatG: 80,
+        saturatedFatG: 81,
+      );
+
+      expect(
+        () => UserDatabase.instance.insertCustomFood(invalid),
+        throwsA(isA<CustomFoodValidationException>()),
+      );
+    });
+  });
+
+  group('CustomFood CRUD, vyhledávání, jídelníček a recepty (AC)', () {
+    setUp(_resetDatabase);
+    tearDown(() => UserDatabase.instance.close());
+
+    test('vytvoření, úprava, smazání a okamžité dohledání podle názvu',
+        () async {
+      final db = UserDatabase.instance;
+      final searchService = FoodSearchService();
+
+      // 1. Vytvoření
+      final id = await db.insertCustomFood(
+        CustomFood(
+          name: 'Ovesné vločky jemné',
+          kcalPer100: 370,
+          proteinG: 13,
+          carbsG: 59,
+          sugarsG: 1,
+          fatG: 7,
+          saturatedFatG: 1.3,
+          fibersG: 10,
+          saltG: 0.02,
+        ),
+      );
+
+      // 2. Ihned dohledatelné podle názvu přes FoodSearchService
+      final foundAfterInsert =
+          await searchService.searchCustomFoods('Ovesné', limit: 20);
+      expect(foundAfterInsert.length, 1);
+      expect(foundAfterInsert.first.id, id);
+      expect(foundAfterInsert.first.kcalPer100, 370);
+
+      // 3. Úprava
+      final existing = await db.getCustomFoodById(id);
+      await db.updateCustomFood(
+        existing!.copyWith(name: 'Ovesné vločky BIO', kcalPer100: 375),
+      );
+
+      final foundAfterUpdate =
+          await searchService.searchCustomFoods('BIO', limit: 20);
+      expect(foundAfterUpdate.length, 1);
+      expect(foundAfterUpdate.first.kcalPer100, 375);
+
+      // 4. Smazání
+      await db.deleteCustomFood(id);
+      final foundAfterDelete =
+          await searchService.searchCustomFoods('Ovesné', limit: 20);
+      expect(foundAfterDelete, isEmpty);
+    });
+
+    test('vlastní potravinu lze zapsat do denního jídelníčku i do receptu',
+        () async {
+      final db = UserDatabase.instance;
+
+      final foodId = await db.insertCustomFood(
+        CustomFood(
+          name: 'Domácí tvaroh',
+          kcalPer100: 100,
+          proteinG: 12,
+          carbsG: 4,
+          sugarsG: 4,
+          fatG: 3.5,
+          saturatedFatG: 2.1,
+        ),
+      );
+
+      // Zápis do denního jídelníčku
+      final entryId = await db.insertDiaryEntry(
+        DiaryEntry(
+          foodId: 0,
+          customFoodId: foodId,
+          foodName: 'Domácí tvaroh',
+          amount: 200,
+          kcal: 200,
+          proteinG: 24,
+          carbsG: 8,
+          sugarsG: 8,
+          fatG: 7,
+          saturatedFatG: 4.2,
+          mealType: 'breakfast',
+          date: '2026-12-04',
+        ),
+      );
+      expect(entryId, greaterThan(0));
+
+      final entries = await db.getDiaryEntriesByDate('2026-12-04');
+      expect(entries.length, 1);
+      expect(entries.first.customFoodId, foodId);
+      expect(entries.first.kcal, 200);
+
+      // Použití jako suroviny při tvorbě receptu (2 porce)
+      final mealId = await db.insertCustomMeal(
+        CustomMeal(name: 'Tvarohový dezert', totalPortions: 2),
+        [
+          CustomMealIngredient(
+            mealId: 0,
+            customFoodId: foodId,
+            foodName: 'Domácí tvaroh',
+            amountGrams: 200,
+            kcal: 200,
+            proteinG: 24,
+            carbsG: 8,
+            fatG: 7,
+          ),
+        ],
+      );
+
+      final portion = await db.getPortionNutrition(mealId);
+      expect(portion['kcal'], 100);
+      expect(portion['protein_g'], 12);
+    });
+  });
+
+  group('CustomFoodScreen widget testy', () {
+    testWidgets('vytvoří produkt s nepovinnými poli jako 0 a zobrazí ho v seznamu',
+        (tester) async {
+      _configurePhoneViewport(tester);
+      await tester.runAsync(_resetDatabase);
+      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CustomFoodScreen(userDatabase: UserDatabase.instance),
+        ),
+      );
+      await _pumpDb(tester);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Rýžový chlebíček',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '380',
+      );
+
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await _pumpDb(tester);
+
+      expect(find.text('Rýžový chlebíček'), findsOneWidget);
+      final all =
+          await tester.runAsync(() => UserDatabase.instance.getAllCustomFoods());
+      expect(all!.length, 1);
+      expect(all.first.proteinG, 0.0);
+    });
+
+    testWidgets('zobrazí chybu, pokud jsou cukry vyšší než sacharidy',
+        (tester) async {
+      _configurePhoneViewport(tester);
+      await tester.runAsync(_resetDatabase);
+      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CustomFoodScreen(userDatabase: UserDatabase.instance),
+        ),
+      );
+      await _pumpDb(tester);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Test sladkost',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '200',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_carbs_field')),
+        '10',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_sugars_field')),
+        '15',
+      );
+
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await tester.pump();
+
+      expect(find.text('Nesmí být vyšší než sacharidy'), findsOneWidget);
+      final all =
+          await tester.runAsync(() => UserDatabase.instance.getAllCustomFoods());
+      expect(all, isEmpty);
+    });
+  });
+}

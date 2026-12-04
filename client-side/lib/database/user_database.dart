@@ -308,6 +308,7 @@ await db.execute('''
   // --- CRUD for CustomFood ---
 
 Future<int> insertCustomFood(CustomFood food) async {
+    food.validate();
     final db = await database;
     return await db.insert('CustomFood', food.toMap());
   }
@@ -349,6 +350,12 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   Future<int> updateCustomFood(CustomFood food) async {
+    if (food.id == null) {
+      throw const CustomFoodValidationException(
+        'Nelze upravit potravinu bez ID.',
+      );
+    }
+    food.validate();
     final db = await database;
     return await db.update(
       'CustomFood',
