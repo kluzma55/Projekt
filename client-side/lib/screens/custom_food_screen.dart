@@ -30,6 +30,8 @@ class CustomFoodScreen extends StatefulWidget {
 }
 
 class _CustomFoodScreenState extends State<CustomFoodScreen> {
+  static const int _recentFoodsLimit = 5;
+  
   UserDatabase get _db => widget.userDatabase ?? UserDatabase.instance;
 
   final _formKey = GlobalKey<FormState>();
@@ -53,7 +55,19 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
   List<CustomFood> _customFoods = [];
 
   static final List<TextInputFormatter> _decimalFormatters = [
-    FilteringTextInputFormatter.allow(RegExp(r'[-0-9.,]')),
+    TextInputFormatter.withFunction((oldValue, newValue) {
+      final text = newValue.text;
+      if (text.isEmpty) return newValue;
+      // Povolí pouze číslice a maximálně jednu desetinnou čárku nebo tečku
+      if (RegExp(r'^\d*([.,]\d{0,2})?$').hasMatch(text)) {
+        return newValue;
+      }
+      return oldValue;
+    }),
+  ];
+
+  static final List<TextInputFormatter> _integerFormatters = [
+    FilteringTextInputFormatter.digitsOnly,
   ];
 
   @override
@@ -436,6 +450,18 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
               key: const Key('custom_food_ean_field'),
               controller: _eanController,
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(14),
+              ],
+              validator: (value) {
+                final trimmed = (value ?? '').trim();
+                if (trimmed.isEmpty) return null; //EAN je velitelný
+                if (!RegExp(r'^(\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(trimmed)) {
+                  return 'EAN musí mít 8, 12, 13 nebo 14 číslic';
+                }
+                return null;
+              },
               decoration: InputDecoration(
                 hintText: 'Např. 8594001234567',
                 filled: true,
@@ -461,8 +487,10 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                   ),
                 ),
                 Container(
+                  width: 86,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      const EdgeInsets.fromLTRB(14, 4, 10, 4),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppColors.foodSoftGreen,
                     borderRadius: BorderRadius.circular(8),
@@ -487,6 +515,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
               suffix: 'kcal',
               controller: _kcalController,
               hint: '0',
+              allowDecimal: false,
               validator: (raw) {
                 final trimmed = (raw ?? '').trim();
                 if (trimmed.isEmpty) {
@@ -668,6 +697,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     required TextEditingController controller,
     String hint = '0',
     bool indented = false,
+    bool allowDecimal = true,
     String? Function(String?)? validator,
   }) {
     return Padding(
@@ -697,7 +727,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
               controller: controller,
               hint: hint,
               suffix: suffix,
-              inputFormatters: _decimalFormatters,
+              allowDecimal: allowDecimal,
+              inputFormatters: allowDecimal ? _decimalFormatters : _integerFormatters,
               validator: validator,
             ),
           ),
@@ -763,61 +794,90 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
               style: TextStyle(color: Colors.grey.shade600),
             ),
           )
-        else
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _customFoods.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final food = _customFoods[index];
-              return Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: ListTile(
-                  title: Text(
-                    food.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${_formatNumber(food.kcalPer100)} kcal / 100 ${food.unit}  •  '
-                    'B: ${_formatNumber(food.proteinG)}g  '
-                    'S: ${_formatNumber(food.carbsG)}g  '
-                    'T: ${_formatNumber(food.fatG)}g',
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  onTap: () => _openFoodDetailForDiary(food),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        key: Key('edit_custom_food_${food.id}'),
-                        tooltip: 'Upravit',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () {
-                          setState(() {
-                            _fillForm(food);
-                          });
-                        },
-                      ),
-                      IconButton(
-                        key: Key('delete_custom_food_${food.id}'),
-                        tooltip: 'Smazat',
-                        icon: Icon(
-                          Icons.delete_outline,
-                          color: Colors.red.shade700,
+        else ...[
+          Builder(
+            builder: (context) {
+              final isSearching = _searchController.text.trim().isNotEmpty;
+              final sortedFoods = [..._customFoods]
+                ..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
+              final displayedFoods = isSearching
+                  ? sortedFoods
+                  : sortedFoods.take(_recentFoodsLimit).toList();
+              final hiddenCount = sortedFoods.length - displayedFoods.length;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: displayedFoods.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final food = displayedFoods[index];
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.grey.shade200),
                         ),
-                        onPressed: () => _confirmAndDelete(food),
-                      ),
-                    ],
+                        child: ListTile(
+                          title: Text(
+                            food.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            '${_formatNumber(food.kcalPer100)} kcal / 100 ${food.unit}  •  '
+                            'B: ${_formatNumber(food.proteinG)}g  '
+                            'S: ${_formatNumber(food.carbsG)}g  '
+                            'T: ${_formatNumber(food.fatG)}g',
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                          onTap: () => _openFoodDetailForDiary(food),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                key: Key('edit_custom_food_${food.id}'),
+                                tooltip: 'Upravit',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () {
+                                  setState(() {
+                                    _fillForm(food);
+                                  });
+                                },
+                              ),
+                              IconButton(
+                                key: Key('delete_custom_food_${food.id}'),
+                                tooltip: 'Smazat',
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  color: Colors.red.shade700,
+                                ),
+                                onPressed: () => _confirmAndDelete(food),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                ),
+                  if (!isSearching && hiddenCount > 0) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Zobrazeno posledních ${displayedFoods.length} z ${sortedFoods.length} potravin. Další najdete vyhledáváním.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ],
               );
             },
           ),
+        ],
       ],
     );
   }
@@ -828,6 +888,7 @@ class _NutrientInputField extends StatefulWidget {
   final TextEditingController controller;
   final String hint;
   final String suffix;
+  final bool allowDecimal;
   final List<TextInputFormatter> inputFormatters;
   final String? Function(String?)? validator;
 
@@ -836,6 +897,7 @@ class _NutrientInputField extends StatefulWidget {
     required this.controller,
     required this.hint,
     required this.suffix,
+    this.allowDecimal = true,
     required this.inputFormatters,
     this.validator,
   });
@@ -865,8 +927,9 @@ class _NutrientInputFieldState extends State<_NutrientInputField> {
           focusNode: _focusNode,
           controller: widget.controller,
           textAlign: TextAlign.right,
-          keyboardType:
-              const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: widget.allowDecimal
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.number,
           inputFormatters: widget.inputFormatters,
           validator: widget.validator,
           decoration: InputDecoration(
