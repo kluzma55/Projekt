@@ -13,6 +13,7 @@ import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_search_bar.dart';
 import '../widgets/primitives/app_search_states.dart';
 import 'food_detail_screen.dart';
+import 'ean_scanner_screen.dart';
 
 /// Search screen for finding catalog and custom foods to log into the diary.
 ///
@@ -126,14 +127,24 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     });
   }
 
-  void _onScanEanPressed() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Skener EAN kódů zatím není implementován.'),
-        duration: Duration(seconds: 2),
+Future<void> _onScanEanPressed() async {
+  FocusScope.of(context).unfocus();
+  final savedEntry = await Navigator.push<DiaryEntry>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => EanScannerScreen(
+        selectedDate: widget.selectedDate,
+        initialMealType: widget.initialMealType,
+        foodSearchService: widget.foodSearchService,
+        diaryEntryService: widget.diaryEntryService,
       ),
-    );
+    ),
+  );
+
+  if (savedEntry != null && mounted) {
+    Navigator.pop(context, savedEntry);
   }
+}
 
   Future<void> _openDetail(FoodSearchResult food) async {
     FocusScope.of(context).unfocus();
