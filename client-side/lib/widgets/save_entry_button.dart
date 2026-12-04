@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
+import 'app_tokens.dart';
 
 /// Reusable pinned bottom "Zapsat do deníku" action bar.
 ///
@@ -95,10 +96,7 @@ class SaveEntryButton extends StatelessWidget {
                             )
                           : Text(
                               label,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: AppTextStyles.primaryButtonLabel,
                             ),
                     ),
                   ),

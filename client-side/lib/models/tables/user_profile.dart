@@ -1,4 +1,5 @@
 class UserProfile {
+  static const double defaultDailyKcalExpenditureGoal = 2500;
   final int? id;
   final int? serverUserId;
   final String? email;
@@ -9,6 +10,7 @@ class UserProfile {
   final int age;
   final String gender;
   final double dailyKcalGoal;
+  final double dailyKcalExpenditureGoal;
   final double dailyProteinGoal;
   final double dailyCarbsGoal;
   final double dailyFatGoal;
@@ -25,6 +27,7 @@ class UserProfile {
     required this.age,
     required this.gender,
     required this.dailyKcalGoal,
+    this.dailyKcalExpenditureGoal = defaultDailyKcalExpenditureGoal,
     required this.dailyProteinGoal,
     required this.dailyCarbsGoal,
     required this.dailyFatGoal,
@@ -43,6 +46,7 @@ class UserProfile {
       'age': age,
       'gender': gender,
       'daily_kcal_goal': dailyKcalGoal,
+      'daily_kcal_expenditure_goal': dailyKcalExpenditureGoal,
       'daily_protein_goal': dailyProteinGoal,
       'daily_carbs_goal': dailyCarbsGoal,
       'daily_fat_goal': dailyFatGoal,
@@ -62,6 +66,9 @@ class UserProfile {
       age: map['age'] as int,
       gender: map['gender'] as String,
       dailyKcalGoal: (map['daily_kcal_goal'] as num).toDouble(),
+      dailyKcalExpenditureGoal:
+          (map['daily_kcal_expenditure_goal'] as num?)?.toDouble() ??
+          defaultDailyKcalExpenditureGoal,
       dailyProteinGoal: (map['daily_protein_goal'] as num).toDouble(),
       dailyCarbsGoal: (map['daily_carbs_goal'] as num).toDouble(),
       dailyFatGoal: (map['daily_fat_goal'] as num).toDouble(),

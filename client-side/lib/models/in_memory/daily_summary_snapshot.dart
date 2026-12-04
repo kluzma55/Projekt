@@ -42,7 +42,7 @@ class DailySummarySnapshot {
     this.fatGoal = 65,
     this.basalKcal = 0,
     this.activityKcal = 0,
-    this.goalExpenditureKcal = 2500,
+    this.goalExpenditureKcal = UserProfile.defaultDailyKcalExpenditureGoal,
   });
 
   /// Estimates resting daily basal metabolic rate via Mifflin-St Jeor.
@@ -111,7 +111,8 @@ class DailySummarySnapshot {
           ? calculateBasalMetabolism(profile)
           : 0,
       activityKcal: burned,
-      goalExpenditureKcal: 2500,
+      goalExpenditureKcal: profile?.dailyKcalExpenditureGoal ??
+          UserProfile.defaultDailyKcalExpenditureGoal,
     );
   }
 
