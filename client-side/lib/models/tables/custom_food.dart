@@ -1,3 +1,13 @@
+class CustomFoodValidationException implements Exception {
+  final String message;
+  final String? field;
+
+  const CustomFoodValidationException(this.message, {this.field});
+
+  @override
+  String toString() => message;
+}
+
 class CustomFood {
   final int? id;
   final String ean;
@@ -12,26 +22,94 @@ class CustomFood {
   final double fibersG;
   final double saltG;
 
-  CustomFood({
+  const CustomFood({
     this.id,
     this.ean = '',
     required this.name,
     this.unit = 'g',
     required this.kcalPer100,
-    required this.proteinG,
-    required this.carbsG,
+    this.proteinG = 0.0,
+    this.carbsG = 0.0,
     this.sugarsG = 0.0,
-    required this.fatG,
+    this.fatG = 0.0,
     this.saturatedFatG = 0.0,
     this.fibersG = 0.0,
     this.saltG = 0.0,
   });
 
+  /// Parsuje číslo z uživatelského vstupu (podporuje ',' i '.').
+  /// Prázdný řetězec vrací `null`.
+  static double? parseNullableNumber(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.replaceAll(',', '.');
+    return double.tryParse(normalized);
+  }
+
+  /// Validuje všechny doménové podmínky pro vlastní potravinu.
+  /// Při chybě vyhodí [CustomFoodValidationException].
+  void validate() {
+    if (name.trim().isEmpty) {
+      throw const CustomFoodValidationException(
+        'Zadejte název produktu.',
+        field: 'name',
+      );
+    }
+
+    if (unit != 'g' && unit != 'ml') {
+      throw const CustomFoodValidationException(
+        'Jednotka musí být g nebo ml.',
+        field: 'unit',
+      );
+    }
+
+    final nutrients = <String, ({String label, double value})>{
+      'kcalPer100': (label: 'Energetická hodnota', value: kcalPer100),
+      'proteinG': (label: 'Bílkoviny', value: proteinG),
+      'carbsG': (label: 'Sacharidy', value: carbsG),
+      'sugarsG': (label: 'Cukry', value: sugarsG),
+      'fatG': (label: 'Tuky', value: fatG),
+      'saturatedFatG': (label: 'Nasycené mastné kyseliny', value: saturatedFatG),
+      'fibersG': (label: 'Vláknina', value: fibersG),
+      'saltG': (label: 'Sůl', value: saltG),
+    };
+
+    for (final entry in nutrients.entries) {
+      final value = entry.value.value;
+      if (value.isNaN || value.isInfinite) {
+        throw CustomFoodValidationException(
+          '${entry.value.label} musí být platné číslo.',
+          field: entry.key,
+        );
+      }
+      if (value < 0) {
+        throw CustomFoodValidationException(
+          '${entry.value.label} nesmí být záporná.',
+          field: entry.key,
+        );
+      }
+    }
+
+    if (sugarsG > carbsG) {
+      throw const CustomFoodValidationException(
+        'Hodnota „z toho cukry“ nesmí být vyšší než celkové sacharidy.',
+        field: 'sugarsG',
+      );
+    }
+
+    if (saturatedFatG > fatG) {
+      throw const CustomFoodValidationException(
+        'Hodnota „z toho nasycené mastné kyseliny“ nesmí být vyšší než celkové tuky.',
+        field: 'saturatedFatG',
+      );
+    }
+  }
+
   Map<String, dynamic> toMap() {
     return {
       if (id != null) 'id': id,
-      'ean': ean,
-      'name': name,
+      'ean': ean.trim(),
+      'name': name.trim(),
       'unit': unit,
       'kcal_per_100': kcalPer100,
       'protein_g': proteinG,
@@ -51,10 +129,10 @@ class CustomFood {
       name: map['name'] as String,
       unit: (map['unit'] as String?) ?? 'g',
       kcalPer100: (map['kcal_per_100'] as num).toDouble(),
-      proteinG: (map['protein_g'] as num).toDouble(),
-      carbsG: (map['carbs_g'] as num).toDouble(),
+      proteinG: (map['protein_g'] as num? ?? 0).toDouble(),
+      carbsG: (map['carbs_g'] as num? ?? 0).toDouble(),
       sugarsG: (map['sugars_g'] as num? ?? 0).toDouble(),
-      fatG: (map['fat_g'] as num).toDouble(),
+      fatG: (map['fat_g'] as num? ?? 0).toDouble(),
       saturatedFatG: (map['saturated_fat_g'] as num? ?? 0).toDouble(),
       fibersG: (map['fibers_g'] as num? ?? 0).toDouble(),
       saltG: (map['salt_g'] as num? ?? 0).toDouble(),
