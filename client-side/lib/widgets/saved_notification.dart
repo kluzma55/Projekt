@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'app_colors.dart';
 
 /// Shows a universal confirmation banner that slides up from the bottom edge
@@ -27,21 +28,40 @@ void showSavedNotification(
   BuildContext context,
   String message, {
   Duration duration = const Duration(seconds: 3),
+}) => _showNotification(
+  context,
+  message,
+  duration: duration,
+  color: AppColors.green,
+  icon: Icons.check_circle_outline,
+);
+
+void showErrorNotification(BuildContext context, String message) =>
+    _showNotification(
+      context,
+      message,
+      duration: const Duration(seconds: 3),
+      color: Theme.of(context).colorScheme.error,
+      icon: Icons.error_outline,
+    );
+
+void _showNotification(
+  BuildContext context,
+  String message, {
+  required Duration duration,
+  required Color color,
+  required IconData icon,
 }) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.fixed,
-        backgroundColor: AppColors.green,
+        backgroundColor: color,
         duration: duration,
         content: Row(
           children: [
-            const Icon(
-              Icons.check_circle_outline,
-              color: AppColors.white,
-              size: 21,
-            ),
+            Icon(icon, color: AppColors.white, size: 21),
             const SizedBox(width: 10),
             Expanded(
               child: Text(

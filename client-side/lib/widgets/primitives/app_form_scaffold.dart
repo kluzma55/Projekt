@@ -13,6 +13,7 @@ class AppFormScaffold extends StatelessWidget {
   final Widget? header;
   final Widget body;
   final Widget? footer;
+  final Widget? bottomNavigationBar;
   final Color backgroundColor;
   final EdgeInsetsGeometry bodyPadding;
   final bool scrollable;
@@ -23,6 +24,7 @@ class AppFormScaffold extends StatelessWidget {
     this.header,
     required this.body,
     this.footer,
+    this.bottomNavigationBar,
     this.backgroundColor = AppColors.background,
     this.bodyPadding = const EdgeInsets.symmetric(
       horizontal: AppSpacing.pageHorizontal,
@@ -45,13 +47,14 @@ class AppFormScaffold extends StatelessWidget {
     if (useSafeAreaForBody) {
       content = SafeArea(
         top: header == null,
-        bottom: footer == null,
+        bottom: footer == null && bottomNavigationBar == null,
         child: content,
       );
     }
 
     return Scaffold(
       backgroundColor: backgroundColor,
+      bottomNavigationBar: bottomNavigationBar,
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {

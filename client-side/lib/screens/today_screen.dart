@@ -61,7 +61,6 @@ class _TodayScreenState extends State<TodayScreen> {
         userDb: _userDb,
         dateKey: _dateKey,
         loadActivityLogs: false,
-        includeBasalMetabolism: false,
       );
 
       if (!mounted) return;
@@ -181,7 +180,7 @@ class _TodayScreenState extends State<TodayScreen> {
           DiaryActionFlows.activityButton(onTap: _onAddActivityPressed),
         ],
       ),
-      footer: AppBottomNavigation(
+      bottomNavigationBar: AppBottomNavigation(
         selectedIndex: _selectedNavIndex,
         onTap: (index) => DiaryActionFlows.handleBottomNavTap(
           context: context,

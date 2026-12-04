@@ -3,19 +3,30 @@ import 'package:flutter/services.dart';
 import '../app_colors.dart';
 import '../app_tokens.dart';
 
-/// Allows up to [maxIntegerDigits] integer digits and optionally one decimal dot `.`.
+/// Accepts numeric edits as a whole, including pasted text.
 class DecimalNumberInputFormatter extends TextInputFormatter {
-  final RegExp _pattern;
+  late final RegExp _pattern;
 
-  DecimalNumberInputFormatter({int maxIntegerDigits = 5})
-      : _pattern = RegExp('^\\d{0,$maxIntegerDigits}(\\.\\d*)?\$');
+  DecimalNumberInputFormatter({
+    int maxIntegerDigits = 5,
+    int? maxFractionDigits,
+    bool allowDecimalComma = false,
+  }) {
+    final separator = allowDecimalComma ? '[.,]' : r'\.';
+    final fraction = maxFractionDigits == 0
+        ? ''
+        : '(?:$separator[0-9]{0,${maxFractionDigits ?? ''}})?';
+    _pattern = RegExp('[0-9]{0,$maxIntegerDigits}$fraction');
+  }
+
+  bool accepts(String text) => _pattern.matchAsPrefix(text)?.end == text.length;
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    if (_pattern.hasMatch(newValue.text)) {
+    if (accepts(newValue.text)) {
       return newValue;
     }
     return oldValue;
@@ -61,6 +72,7 @@ class AppTextField extends StatelessWidget {
   final Widget? suffixIcon;
   final String? errorText;
   final TextInputType keyboardType;
+  final int? maxLines;
   final TextInputAction? textInputAction;
   final TextCapitalization textCapitalization;
   final TextAlign textAlign;
@@ -73,6 +85,7 @@ class AppTextField extends StatelessWidget {
   final Color fillColor;
   final Color borderColor;
   final Color focusedBorderColor;
+  final Color? focusedErrorBorderColor;
   final double borderRadius;
   final double borderWidth;
   final double focusedBorderWidth;
@@ -94,6 +107,7 @@ class AppTextField extends StatelessWidget {
     this.suffixIcon,
     this.errorText,
     this.keyboardType = TextInputType.text,
+    this.maxLines = 1,
     this.textInputAction,
     this.textCapitalization = TextCapitalization.none,
     this.textAlign = TextAlign.start,
@@ -106,6 +120,7 @@ class AppTextField extends StatelessWidget {
     this.fillColor = AppColors.white,
     this.borderColor = AppColors.border,
     this.focusedBorderColor = AppColors.green,
+    this.focusedErrorBorderColor,
     this.borderRadius = AppRadii.pill,
     this.borderWidth = 1.0,
     this.focusedBorderWidth = 1.5,
@@ -149,6 +164,7 @@ class AppTextField extends StatelessWidget {
       enabled: enabled,
       cursorColor: focusedBorderColor,
       keyboardType: keyboardType,
+      maxLines: maxLines,
       textInputAction: textInputAction,
       textCapitalization: textCapitalization,
       textAlign: textAlign,
@@ -179,8 +195,10 @@ class AppTextField extends StatelessWidget {
         enabledBorder: _outline(borderColor, borderWidth),
         focusedBorder: _outline(focusedBorderColor, focusedBorderWidth),
         errorBorder: _outline(Theme.of(context).colorScheme.error, borderWidth),
-        focusedErrorBorder:
-            _outline(focusedBorderColor, focusedBorderWidth),
+        focusedErrorBorder: _outline(
+          focusedErrorBorderColor ?? focusedBorderColor,
+          focusedBorderWidth,
+        ),
       ),
     );
   }

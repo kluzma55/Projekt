@@ -4,6 +4,7 @@ class UserProfile {
   final String? email;
   final String name;
   final double weightKg;
+  final double? targetWeightKg;
   final double heightCm;
   final int age;
   final String gender;
@@ -19,6 +20,7 @@ class UserProfile {
     this.email,
     required this.name,
     required this.weightKg,
+    this.targetWeightKg,
     required this.heightCm,
     required this.age,
     required this.gender,
@@ -36,6 +38,7 @@ class UserProfile {
       'email': email,
       'name': name,
       'weight_kg': weightKg,
+      'target_weight_kg': targetWeightKg,
       'height_cm': heightCm,
       'age': age,
       'gender': gender,
@@ -54,6 +57,7 @@ class UserProfile {
       email: map['email'] as String?,
       name: map['name'] as String,
       weightKg: (map['weight_kg'] as num).toDouble(),
+      targetWeightKg: (map['target_weight_kg'] as num?)?.toDouble(),
       heightCm: (map['height_cm'] as num).toDouble(),
       age: map['age'] as int,
       gender: map['gender'] as String,

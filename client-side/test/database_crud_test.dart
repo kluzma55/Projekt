@@ -153,6 +153,7 @@ final mealId = await userDb.insertCustomMeal(
       UserProfile(
         name: 'Market',
         weightKg: 62.0,
+        targetWeightKg: 60.5,
         heightCm: 170.0,
         age: 22,
         gender: 'F',
@@ -167,12 +168,14 @@ final mealId = await userDb.insertCustomMeal(
     // READ & UPDATE 
     var profile = await userDb.getUserProfile();
     expect(profile?.name, 'Market');
+    expect(profile?.targetWeightKg, 60.5);
 
     await userDb.updateUserProfile(
       UserProfile(
         id: profileId,
         name: 'Market',
         weightKg: 61.5,
+        targetWeightKg: 59.5,
         heightCm: 170.0,
         age: 22,
         gender: 'F',
@@ -186,6 +189,7 @@ final mealId = await userDb.insertCustomMeal(
     profile = await userDb.getUserProfile();
     expect(profile?.dailyKcalGoal, 2100);
     expect(profile?.dailyWaterGoalMl, 2500.0);
+    expect(profile?.targetWeightKg, 59.5);
 
 // Activity Tests
 final runningActivities = await userDb.searchActivitiesByName('Běh');
@@ -303,5 +307,80 @@ await userDb.insertBodyMeasurement(
     WaterLog(amountMl: 250.0, date: '2026-11-15'),
   );
 
+  });
+  test('Migrace app.db z verze 5 zachová profil a přidá cílovou váhu', () async {
+    final dbPath = p.join(await getDatabasesPath(), 'app.db');
+    final legacyProfile = {
+      'id': 42,
+      'server_user_id': 123,
+      'email': 'profile@example.com',
+      'name': 'Market',
+      'weight_kg': 62.5,
+      'height_cm': 170.0,
+      'age': 22,
+      'gender': 'F',
+      'daily_kcal_goal': 2000.0,
+      'daily_protein_goal': 120.0,
+      'daily_carbs_goal': 230.0,
+      'daily_fat_goal': 65.0,
+      'daily_water_goal_ml': 2000.0,
+    };
+    final legacyDb = await openDatabase(
+      dbPath,
+      version: 5,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE UserProfile (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            server_user_id INTEGER,
+            email TEXT,
+            name TEXT NOT NULL,
+            weight_kg REAL NOT NULL,
+            height_cm REAL NOT NULL,
+            age INTEGER NOT NULL,
+            gender TEXT NOT NULL,
+            daily_kcal_goal REAL NOT NULL,
+            daily_protein_goal REAL NOT NULL,
+            daily_carbs_goal REAL NOT NULL,
+            daily_fat_goal REAL NOT NULL,
+            daily_water_goal_ml REAL NOT NULL
+          )
+        ''');
+        await db.insert('UserProfile', legacyProfile);
+      },
+    );
+    await legacyDb.close();
+
+    final userDb = UserDatabase.instance;
+    expect(await (await userDb.database).getVersion(), 6);
+    final profile = await userDb.getUserProfile();
+    expect(profile?.toMap(), {...legacyProfile, 'target_weight_kg': null});
+
+    await userDb.saveUserProfile(
+      (current) => UserProfile.fromMap({
+        ...current!.toMap(),
+        'name': 'Aktualizovaný profil',
+      }),
+    );
+    await userDb.saveUserProfile(
+      (current) => UserProfile.fromMap({
+        ...current!.toMap(),
+        'target_weight_kg': 60.5,
+      }),
+    );
+    await userDb.close();
+
+    final expected = {
+      ...legacyProfile,
+      'name': 'Aktualizovaný profil',
+      'target_weight_kg': 60.5,
+    };
+    expect((await userDb.getUserProfile())?.toMap(), expected);
+
+    // A development database can already have the column while marked as v5.
+    await (await userDb.database).setVersion(5);
+    await userDb.close();
+    expect(await (await userDb.database).getVersion(), 6);
+    expect((await userDb.getUserProfile())?.toMap(), expected);
   });
 }

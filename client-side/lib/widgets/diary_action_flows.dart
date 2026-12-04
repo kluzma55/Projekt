@@ -11,6 +11,7 @@ import '../screens/diary_main_screen.dart';
 import '../screens/food_detail_screen.dart';
 import '../screens/food_search_screen.dart';
 import '../screens/today_screen.dart';
+import '../screens/user_profile_screen.dart';
 import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
 import 'action_row_button.dart';
@@ -271,8 +272,7 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Handles top-level [AppBottomNavigation] tab switches cleanly across
-  /// [TodayScreen] (index 0) and [DiaryMainScreen] (index 1).
+  /// Handles tab switches between Today, Diary, and Profile.
   static void handleBottomNavTap({
     required BuildContext context,
     required int currentIndex,
@@ -285,22 +285,38 @@ abstract class DiaryActionFlows {
   }) {
     if (targetIndex == currentIndex) return;
 
-    if (targetIndex == 0 || targetIndex == 1) {
+    if (targetIndex == 0 || targetIndex == 1 || targetIndex == 3) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
       Navigator.of(context).pushReplacement(
         PageRouteBuilder<void>(
-          pageBuilder: (_, _, _) => targetIndex == 0
-              ? TodayScreen(
-                  userDatabase: userDatabase,
-                  foodSearchService: foodSearchService,
-                  diaryEntryService: diaryEntryService,
-                )
-              : DiaryMainScreen(
-                  userDatabase: userDatabase,
-                  foodDatabase: foodDatabase,
-                  foodSearchService: foodSearchService,
-                  diaryEntryService: diaryEntryService,
-                  initialDate: todayDate,
-                ),
+          pageBuilder: (routeContext, _, _) => switch (targetIndex) {
+            0 => TodayScreen(
+              userDatabase: userDatabase,
+              selectedDate: todayDate,
+              foodSearchService: foodSearchService,
+              diaryEntryService: diaryEntryService,
+            ),
+            1 => DiaryMainScreen(
+              userDatabase: userDatabase,
+              foodDatabase: foodDatabase,
+              foodSearchService: foodSearchService,
+              diaryEntryService: diaryEntryService,
+              initialDate: todayDate,
+            ),
+            _ => UserProfileScreen(
+              userDatabase: userDatabase,
+              onNavigationTap: (index) => handleBottomNavTap(
+                context: routeContext,
+                currentIndex: 3,
+                targetIndex: index,
+                userDatabase: userDatabase,
+                foodDatabase: foodDatabase,
+                foodSearchService: foodSearchService,
+                diaryEntryService: diaryEntryService,
+                todayDate: todayDate,
+              ),
+            ),
+          },
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
         ),
@@ -308,13 +324,12 @@ abstract class DiaryActionFlows {
       return;
     }
 
-    final label = targetIndex == 2 ? 'Přehled' : 'Profil';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text('Obrazovka $label zatím není implementována.'),
-          duration: const Duration(seconds: 2),
+        const SnackBar(
+          content: Text('Obrazovka Přehled zatím není implementována.'),
+          duration: Duration(seconds: 2),
         ),
       );
   }
