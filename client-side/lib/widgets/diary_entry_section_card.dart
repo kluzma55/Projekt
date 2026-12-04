@@ -147,8 +147,8 @@ class _DiaryCollapsibleSectionCardState
                         duration: const Duration(milliseconds: 180),
                         child: const Icon(
                           Icons.keyboard_arrow_down,
-                          color: AppColors.darkGreen,
-                          size: 20,
+                          color: AppColors.green,
+                          size: 22,
                         ),
                       ),
                     ],

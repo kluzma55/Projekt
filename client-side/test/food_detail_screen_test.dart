@@ -132,6 +132,11 @@ void main() {
     expect(find.text('Vláknina'), findsOneWidget);
     expect(find.text('Sůl'), findsOneWidget);
 
+    // Energie kcal value must align to the right edge alongside detail values.
+    final kcalRight = tester.getTopRight(find.text(' kcal')).dx;
+    final fiberRight = tester.getTopRight(find.text('0 g')).dx;
+    expect(kcalRight, closeTo(fiberRight, 1.0));
+
     // Open meal type bottom sheet and pick Večeře
     await tester.ensureVisible(find.text('Dopolední svačina'));
     await tester.tap(find.text('Dopolední svačina'));

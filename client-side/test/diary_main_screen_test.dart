@@ -557,7 +557,7 @@ void main() {
     // Intake view (Food).
     expect(find.byType(IntakeRingsWidget), findsOneWidget);
     expect(find.text('Voda'), findsOneWidget);
-    expect(find.text('±'), findsOneWidget);
+    expect(find.text('±'), findsNothing);
     expect(find.text('Zapsat'), findsOneWidget);
     expect(find.text('Vlastní'), findsOneWidget);
     expect(find.text('Zapsat aktivitu'), findsNothing);
@@ -1666,5 +1666,13 @@ void main() {
     );
     expect(circleContainer.constraints?.maxWidth, 21);
     expect(circleContainer.constraints?.maxHeight, 21);
+
+    final sectionChevrons =
+        tester.widgetList<Icon>(find.byIcon(Icons.keyboard_arrow_down)).toList();
+    expect(sectionChevrons, hasLength(2));
+    for (final chevron in sectionChevrons) {
+      expect(chevron.color, AppColors.green);
+      expect(chevron.size, 22);
+    }
   });
 }

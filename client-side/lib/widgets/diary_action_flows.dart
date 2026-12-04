@@ -212,12 +212,11 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Builds the compact "Voda ±" pill button for multi-action rows.
+  /// Builds the compact "Voda" pill button for multi-action rows.
   static Widget compactDrinkButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
       icon: Icons.water_drop_outlined,
       label: 'Voda',
-      trailingText: '±',
       backgroundColor: AppColors.softBlue,
       borderColor: AppColors.waterBlue.withValues(alpha: 0.35),
       accentColor: AppColors.waterBlue,
