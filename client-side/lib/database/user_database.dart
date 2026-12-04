@@ -28,7 +28,7 @@ class UserDatabase {
 
     return await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -145,6 +145,14 @@ class UserDatabase {
         });
       }
     }
+    if (oldVersion < 6) {
+      final columns = await db.rawQuery('PRAGMA table_info(UserProfile)');
+      if (!columns.any((column) => column['name'] == 'target_weight_kg')) {
+        await db.execute(
+          'ALTER TABLE UserProfile ADD COLUMN target_weight_kg REAL',
+        );
+      }
+    }
   }
 // insertion of basic activities into the Activity table (can be modified further)
   Future<void> _seedDefaultActivities(Database db) async {
@@ -172,6 +180,7 @@ class UserDatabase {
         email TEXT,
         name TEXT NOT NULL,
         weight_kg REAL NOT NULL,
+        target_weight_kg REAL,
         height_cm REAL NOT NULL,
         age INTEGER NOT NULL,
         gender TEXT NOT NULL,
@@ -449,30 +458,54 @@ Future<int> insertCustomFood(CustomFood food) async {
 
   // --- CRUD for UserProfile ---
 
-  Future<int> insertUserProfile(UserProfile profile) async {
-    final db = await database;
-    return await db.insert(
+  Future<int> insertUserProfile(UserProfile profile) async =>
+      _insertUserProfile(await database, profile);
+
+  Future<int> _insertUserProfile(DatabaseExecutor db, UserProfile profile) {
+    return db.insert(
       'UserProfile',
       profile.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
-  Future<UserProfile?> getUserProfile() async {
-    final db = await database;
+  Future<UserProfile?> getUserProfile() async =>
+      _getUserProfile(await database);
+
+  Future<UserProfile?> _getUserProfile(DatabaseExecutor db) async {
     final maps = await db.query('UserProfile', limit: 1);
     if (maps.isEmpty) return null;
     return UserProfile.fromMap(maps.first);
   }
 
-  Future<int> updateUserProfile(UserProfile profile) async {
-    final db = await database;
-    return await db.update(
+  Future<int> updateUserProfile(UserProfile profile) async =>
+      _updateUserProfile(await database, profile);
+
+  Future<int> _updateUserProfile(DatabaseExecutor db, UserProfile profile) {
+    return db.update(
       'UserProfile',
       profile.toMap(),
       where: 'id = ?',
       whereArgs: [profile.id],
     );
+  }
+
+  Future<UserProfile> saveUserProfile(
+    UserProfile Function(UserProfile? current) buildProfile,
+  ) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final current = await _getUserProfile(txn);
+      final profile = buildProfile(current);
+      if (current == null) {
+        final id = await _insertUserProfile(txn, profile);
+        return UserProfile.fromMap({...profile.toMap(), 'id': id});
+      }
+      if (await _updateUserProfile(txn, profile) != 1) {
+        throw StateError('Failed to update the user profile');
+      }
+      return profile;
+    });
   }
 
   Future<int> deleteUserProfile(int id) async {

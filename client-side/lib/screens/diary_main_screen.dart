@@ -370,7 +370,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
           ],
         ],
       ),
-      footer: AppBottomNavigation(
+      bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 1,
         onTap: (index) => DiaryActionFlows.handleBottomNavTap(
           context: context,
