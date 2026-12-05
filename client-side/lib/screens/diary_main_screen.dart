@@ -188,6 +188,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     await DiaryActionFlows.addCustomFood(
       context: context,
       date: _selectedDate,
+      userDatabase: widget.userDatabase,
     );
     if (!mounted) return;
     await _loadDailyData();

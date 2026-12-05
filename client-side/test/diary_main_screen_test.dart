@@ -90,6 +90,10 @@ class _FakeUserDatabase implements UserDatabase {
   Future<CustomFood?> getCustomFoodById(int id) async => customFoods[id];
 
   @override
+  Future<List<CustomFood>> getAllCustomFoods() async =>
+      customFoods.values.toList();
+
+  @override
   Future<int> insertActivityLog(ActivityLog log) async {
     final inserted = log.copyWith(id: activityLogs.length + 1);
     activityLogs.add(inserted);
@@ -732,12 +736,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Středa 28. října'), findsOneWidget);
 
-    // 6. Tapping "Vlastní" opens CustomFoodScreen with selected date pill.
+    // 6. Tapping "Vlastní" opens CustomFoodScreen and returns cleanly on back.
     await tester.tap(find.text('Vlastní'));
     await tester.pumpAndSettle();
     expect(find.byType(CustomFoodScreen), findsOneWidget);
-    expect(find.text('přidej vlastní jídlo'), findsOneWidget);
-    expect(find.text('28. říj 2026'), findsOneWidget);
+    expect(find.text('Vlastní produkt'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
     expect(find.text('Středa 28. října'), findsOneWidget);

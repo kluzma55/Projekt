@@ -94,12 +94,16 @@ abstract class DiaryActionFlows {
   static Future<void> addCustomFood({
     required BuildContext context,
     required DateTime date,
+    UserDatabase? userDatabase,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     return Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => CustomFoodScreen(selectedDate: date),
+        builder: (_) => CustomFoodScreen(
+          selectedDate: date,
+          userDatabase: userDatabase,
+        ),
       ),
     );
   }
