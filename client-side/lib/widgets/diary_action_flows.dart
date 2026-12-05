@@ -6,7 +6,7 @@ import '../models/tables/activity_log.dart';
 import '../models/tables/diary_entry.dart';
 import '../screens/catalog_activity_screen.dart';
 import '../screens/custom_activity_screen.dart';
-import '../screens/custom_food_screen.dart';
+import '../screens/custom_items_screen.dart';
 import '../screens/diary_main_screen.dart';
 import '../screens/food_detail_screen.dart';
 import '../screens/food_search_screen.dart';
@@ -90,19 +90,23 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Opens [CustomFoodScreen] targeting [date].
+  /// Opens [CustomItemsScreen] targeting [date].
   static Future<void> addCustomFood({
     required BuildContext context,
     required DateTime date,
     UserDatabase? userDatabase,
+    FoodSearchService? foodSearchService,
+    CustomItemTab initialTab = CustomItemTab.food,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     return Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => CustomFoodScreen(
+        builder: (_) => CustomItemsScreen(
           selectedDate: date,
           userDatabase: userDatabase,
+          foodSearchService: foodSearchService,
+          initialTab: initialTab,
         ),
       ),
     );
