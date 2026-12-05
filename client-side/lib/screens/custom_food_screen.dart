@@ -13,6 +13,7 @@ class CustomFoodScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final CustomFood? editingFood;
   final UserDatabase? userDatabase;
+  final bool embedded;
 
   /// Volitelný callback po uložení (např. při výběru potraviny do receptu).
   final ValueChanged<CustomFood>? onFoodSaved;
@@ -22,6 +23,7 @@ class CustomFoodScreen extends StatefulWidget {
     this.selectedDate,
     this.editingFood,
     this.userDatabase,
+    this.embedded = false,
     this.onFoodSaved,
   });
 
@@ -372,6 +374,21 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
   @override
   Widget build(BuildContext context) {
     final isEditing = _editingFood != null;
+    final content = SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildFormCard(isEditing),
+          const SizedBox(height: 24),
+          _buildSavedFoodsSection(),
+        ],
+      ),
+    );
+
+    if (widget.embedded) {
+      return content;
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -383,19 +400,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
               showDates: false,
               onBack: () => Navigator.maybePop(context),
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildFormCard(isEditing),
-                    const SizedBox(height: 24),
-                    _buildSavedFoodsSection(),
-                  ],
-                ),
-              ),
-            ),
+            Expanded(child: content),
           ],
         ),
       ),

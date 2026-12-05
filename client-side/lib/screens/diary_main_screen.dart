@@ -189,6 +189,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       context: context,
       date: _selectedDate,
       userDatabase: widget.userDatabase,
+      foodSearchService: widget.foodSearchService,
     );
     if (!mounted) return;
     await _loadDailyData();
