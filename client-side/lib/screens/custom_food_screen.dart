@@ -14,6 +14,7 @@ class CustomFoodScreen extends StatefulWidget {
   final CustomFood? editingFood;
   final UserDatabase? userDatabase;
   final bool embedded;
+  final String? initialEan;
 
   /// Volitelný callback po uložení (např. při výběru potraviny do receptu).
   final ValueChanged<CustomFood>? onFoodSaved;
@@ -24,6 +25,7 @@ class CustomFoodScreen extends StatefulWidget {
     this.editingFood,
     this.userDatabase,
     this.embedded = false,
+    this.initialEan,
     this.onFoodSaved,
   });
 
@@ -89,6 +91,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
 
     if (_editingFood != null) {
       _fillForm(_editingFood!);
+    } else if (widget.initialEan != null && widget.initialEan!.trim().isNotEmpty) {
+      _eanController.text = widget.initialEan!.trim();
     }
     _loadCustomFoods();
   }
@@ -170,10 +174,12 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     }
   }
 
-  Future<void> _scanEan() async {
+Future<void> _scanEan() async {
     final scanned = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => const EanScannerScreen()),
+      MaterialPageRoute(
+        builder: (_) => const EanScannerScreen(returnEanOnly: true),
+      ),
     );
     if (scanned != null && scanned.trim().isNotEmpty && mounted) {
       setState(() {

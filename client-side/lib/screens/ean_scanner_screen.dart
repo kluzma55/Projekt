@@ -9,19 +9,23 @@ import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import 'food_detail_screen.dart';
+import 'custom_food_screen.dart';
+import '../models/tables/custom_food.dart';
 
 class EanScannerScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final String initialMealType;
   final FoodSearchService? foodSearchService;
   final DiaryEntryService? diaryEntryService;
-
+  final bool returnEanOnly;
+  
   const EanScannerScreen({
     super.key,
     this.selectedDate,
     this.initialMealType = DiaryEntry.breakfast,
     this.foodSearchService,
     this.diaryEntryService,
+    this.returnEanOnly = false,
   });
 
   @override
@@ -80,9 +84,14 @@ class _EanScannerScreenState extends State<EanScannerScreen> {
     }
   }
 
-  Future<void> _handleValidEan(String ean) async {
+Future<void> _handleValidEan(String ean) async {
     setState(() => _isProcessing = true);
     await _scannerController.stop();
+
+    if (widget.returnEanOnly) {
+      if (mounted) Navigator.pop(context, ean);
+      return;
+    }
 
     try {
       final matches = await _searchService.searchByEan(ean);
@@ -180,17 +189,42 @@ class _EanScannerScreenState extends State<EanScannerScreen> {
     }
   }
 
-  Future<void> _openCreateCustomFood(String prefilledEan) async {
-    // Až kolega dokončí obrazovku pro vytvoření vlastní potraviny,
-    // nahraď tento blok navigací na jeho obrazovku s parametrem prefilledEan.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Obrazovka pro vytvoření vlastního produktu (EAN: $prefilledEan) zatím není napojená.',
+Future<void> _openCreateCustomFood(String prefilledEan) async {
+    final createdFood = await Navigator.push<CustomFood>(
+      context,
+      MaterialPageRoute(
+        builder: (screenContext) => CustomFoodScreen(
+          selectedDate: widget.selectedDate,
+          initialEan: prefilledEan,
+          onFoodSaved: (savedFood) {
+            Navigator.pop(screenContext, savedFood);
+          },
         ),
       ),
     );
-    await _resumeScanning();
+
+    if (!mounted) return;
+
+    if (createdFood != null && createdFood.id != null) {
+      final searchResult = FoodSearchResult(
+        id: createdFood.id!,
+        name: createdFood.name,
+        source: FoodSource.custom,
+        kcalPer100: createdFood.kcalPer100,
+        proteinPer100: createdFood.proteinG,
+        carbsPer100: createdFood.carbsG,
+        fatPer100: createdFood.fatG,
+        sugarsPer100: createdFood.sugarsG,
+        saturatedFatPer100: createdFood.saturatedFatG,
+        fibersPer100: createdFood.fibersG,
+        saltPer100: createdFood.saltG,
+        unit: createdFood.unit,
+        ean: createdFood.ean,
+      );
+      await _openFoodDetail(searchResult);
+    } else {
+      await _resumeScanning();
+    }
   }
 
   Future<void> _openManualEanSheet() async {
