@@ -1,5 +1,6 @@
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
+import 'package:calculate/screens/diary_main_screen.dart';
 import 'package:calculate/screens/food_detail_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:flutter/material.dart';
@@ -183,6 +184,13 @@ void main() {
     await tester.pump();
     expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, '');
 
+    // Clearing the field shows the greyed-out '100' placeholder while initially defaulting to '100'.
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    final emptyField = tester.widget<TextField>(find.byType(TextField));
+    expect(emptyField.controller?.text, '');
+    expect(emptyField.decoration?.hintText, '100');
+
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
@@ -196,13 +204,7 @@ void main() {
 
     expect(fakeService.savedEntry, isNotNull);
     expect(fakeService.savedEntry!.amount, 1);
-
-    // Clearing the field shows the greyed-out '100' placeholder while initially defaulting to '100'.
-    await tester.enterText(find.byType(TextField), '');
-    await tester.pump();
-    final emptyField = tester.widget<TextField>(find.byType(TextField));
-    expect(emptyField.controller?.text, '');
-    expect(emptyField.decoration?.hintText, '100');
+    expect(find.byType(DiaryMainScreen), findsOneWidget);
   });
 
   testWidgets('Amount larger than 20000 g shows warning and blocks save',

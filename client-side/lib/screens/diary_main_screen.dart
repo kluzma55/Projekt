@@ -27,6 +27,7 @@ class DiaryMainScreen extends StatefulWidget {
   final DiaryEntryService? diaryEntryService;
   final DateTime? initialDate;
   final DateTime Function()? currentDateProvider;
+  final String? initialNotification;
 
   const DiaryMainScreen({
     super.key,
@@ -36,6 +37,7 @@ class DiaryMainScreen extends StatefulWidget {
     this.diaryEntryService,
     this.initialDate,
     this.currentDateProvider,
+    this.initialNotification,
   });
 
   @override
@@ -66,6 +68,13 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
         : _today;
     _selectedDate = initial.isAfter(_today) ? _today : initial;
     _loadDailyData();
+    if (widget.initialNotification != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          showSavedNotification(context, widget.initialNotification!);
+        }
+      });
+    }
   }
 
   @override
@@ -160,14 +169,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     await _loadDailyData();
   }
 
-  Future<void> _onAddFoodPressed() async {
-    final savedEntry = await DiaryActionFlows.addFood(
-      context: context,
-      date: _selectedDate,
-      foodSearchService: widget.foodSearchService,
-      diaryEntryService: widget.diaryEntryService,
-    );
-
+  Future<void> _handleFoodLogged(DiaryEntry? savedEntry) async {
     if (!mounted) return;
     await _loadDailyData();
 
@@ -184,15 +186,25 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     }
   }
 
+  Future<void> _onAddFoodPressed() async {
+    final savedEntry = await DiaryActionFlows.addFood(
+      context: context,
+      date: _selectedDate,
+      foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
+    );
+    await _handleFoodLogged(savedEntry);
+  }
+
   Future<void> _onAddCustomFoodPressed() async {
-    await DiaryActionFlows.addCustomFood(
+    final savedEntry = await DiaryActionFlows.addCustomFood(
       context: context,
       date: _selectedDate,
       userDatabase: widget.userDatabase,
       foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
     );
-    if (!mounted) return;
-    await _loadDailyData();
+    await _handleFoodLogged(savedEntry);
   }
 
   Future<void> _onAddActivityPressed() async {

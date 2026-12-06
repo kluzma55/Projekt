@@ -6,6 +6,7 @@ import '../services/diary_entry_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
+import '../widgets/diary_action_flows.dart';
 import '../widgets/primitives/app_bottom_sheet.dart';
 import '../widgets/primitives/app_card.dart';
 import '../widgets/primitives/app_controls.dart';
@@ -271,7 +272,10 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
       if (result.isValid) {
         final popped = await Navigator.maybePop(context, result.entry);
         if (!popped && mounted) {
-          setState(() => _saving = false);
+          DiaryActionFlows.redirectToTodayDiaryAfterFoodSave(
+            context,
+            diaryEntryService: widget.diaryEntryService,
+          );
         }
       } else {
         setState(() {

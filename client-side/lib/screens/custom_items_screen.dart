@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../database/user_database.dart';
+import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
@@ -16,14 +17,18 @@ class CustomItemsScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final UserDatabase? userDatabase;
   final FoodSearchService? foodSearchService;
+  final DiaryEntryService? diaryEntryService;
   final CustomItemTab initialTab;
+  final bool returnEntryOnSave;
 
   const CustomItemsScreen({
     super.key,
     this.selectedDate,
     this.userDatabase,
     this.foodSearchService,
+    this.diaryEntryService,
     this.initialTab = CustomItemTab.food,
+    this.returnEntryOnSave = false,
   });
 
   @override
@@ -100,6 +105,9 @@ class _CustomItemsScreenState extends State<CustomItemsScreen> {
                       embedded: true,
                       selectedDate: widget.selectedDate,
                       userDatabase: widget.userDatabase,
+                      foodSearchService: widget.foodSearchService,
+                      diaryEntryService: widget.diaryEntryService,
+                      returnEntryOnSave: widget.returnEntryOnSave,
                     )
                   : CustomMealScreen(
                       embedded: true,

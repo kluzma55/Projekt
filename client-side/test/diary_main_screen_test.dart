@@ -1678,4 +1678,65 @@ void main() {
       expect(chevron.size, 22);
     }
   });
+
+  testWidgets(
+      'Logging custom food from DiaryMainScreen returns to DiaryMainScreen keeping selected date; standalone CustomFoodScreen redirects to DiaryMainScreen on today',
+      (tester) async {
+    setPhoneSurface(tester);
+    fakeDb.customFoods[7] = CustomFood(
+      id: 7,
+      name: 'Domácí kaše',
+      kcalPer100: 150,
+      proteinG: 10,
+      carbsG: 20,
+      fatG: 3,
+    );
+
+    // 1. Started from DiaryMainScreen on a past date -> keeps 28. října after saving.
+    await tester.pumpWidget(createDiaryApp(initialDate: DateTime(2026, 10, 28)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Vlastní'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Domácí kaše'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Domácí kaše'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Zápis jídla'), findsOneWidget);
+    expect(find.text('28. říj 2026'), findsOneWidget);
+
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DiaryMainScreen), findsOneWidget);
+    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('Domácí kaše'), findsOneWidget);
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+
+    // 2. Started standalone (neither TodayScreen nor DiaryMainScreen) -> redirects to DiaryMainScreen on today.
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('standalone_custom_food_app'),
+        theme: AppTheme.light(),
+        home: CustomFoodScreen(
+          userDatabase: fakeDb,
+          diaryEntryService: fakeDiaryService,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Domácí kaše'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Domácí kaše'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    final todayYear = DateTime.now().year;
+    expect(find.byType(DiaryMainScreen), findsOneWidget);
+    expect(find.text('$todayYear · Dnes'), findsOneWidget);
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+  });
 }

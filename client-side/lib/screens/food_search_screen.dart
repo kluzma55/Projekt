@@ -9,6 +9,7 @@ import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
+import '../widgets/diary_action_flows.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_search_bar.dart';
 import '../widgets/primitives/app_search_states.dart';
@@ -127,24 +128,36 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     });
   }
 
-Future<void> _onScanEanPressed() async {
-  FocusScope.of(context).unfocus();
-  final savedEntry = await Navigator.push<DiaryEntry>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => EanScannerScreen(
-        selectedDate: widget.selectedDate,
-        initialMealType: widget.initialMealType,
-        foodSearchService: widget.foodSearchService,
-        diaryEntryService: widget.diaryEntryService,
-      ),
-    ),
-  );
-
-  if (savedEntry != null && mounted) {
-    Navigator.pop(context, savedEntry);
+  void _finishWithSavedEntry(DiaryEntry savedEntry) {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context, savedEntry);
+      return;
+    }
+    DiaryActionFlows.redirectToTodayDiaryAfterFoodSave(
+      context,
+      foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
+    );
   }
-}
+
+  Future<void> _onScanEanPressed() async {
+    FocusScope.of(context).unfocus();
+    final savedEntry = await Navigator.push<DiaryEntry>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EanScannerScreen(
+          selectedDate: widget.selectedDate,
+          initialMealType: widget.initialMealType,
+          foodSearchService: widget.foodSearchService,
+          diaryEntryService: widget.diaryEntryService,
+        ),
+      ),
+    );
+
+    if (savedEntry != null && mounted) {
+      _finishWithSavedEntry(savedEntry);
+    }
+  }
 
   Future<void> _openDetail(FoodSearchResult food) async {
     FocusScope.of(context).unfocus();
@@ -161,7 +174,7 @@ Future<void> _onScanEanPressed() async {
     );
 
     if (savedEntry != null && mounted) {
-      Navigator.pop(context, savedEntry);
+      _finishWithSavedEntry(savedEntry);
     }
   }
 

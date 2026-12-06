@@ -90,25 +90,51 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Opens [CustomItemsScreen] targeting [date].
-  static Future<void> addCustomFood({
+  /// Opens [CustomItemsScreen] targeting [date] and returns the logged
+  /// [DiaryEntry] if a food entry was saved to the diary.
+  static Future<DiaryEntry?> addCustomFood({
     required BuildContext context,
     required DateTime date,
     UserDatabase? userDatabase,
     FoodSearchService? foodSearchService,
+    DiaryEntryService? diaryEntryService,
     CustomItemTab initialTab = CustomItemTab.food,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    return Navigator.push<void>(
+    return Navigator.push<DiaryEntry>(
       context,
       MaterialPageRoute(
         builder: (_) => CustomItemsScreen(
           selectedDate: date,
           userDatabase: userDatabase,
           foodSearchService: foodSearchService,
+          diaryEntryService: diaryEntryService,
           initialTab: initialTab,
+          returnEntryOnSave: true,
         ),
       ),
+    );
+  }
+
+  /// Replaces the navigation stack with [DiaryMainScreen] set to today after
+  /// logging a food entry outside a returning [TodayScreen] or [DiaryMainScreen] flow.
+  static void redirectToTodayDiaryAfterFoodSave(
+    BuildContext context, {
+    UserDatabase? userDatabase,
+    FoodSearchService? foodSearchService,
+    DiaryEntryService? diaryEntryService,
+  }) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => DiaryMainScreen(
+          userDatabase: userDatabase,
+          foodSearchService: foodSearchService,
+          diaryEntryService: diaryEntryService,
+          initialDate: DateTime.now(),
+          initialNotification: 'Jídlo bylo zapsáno do deníku.',
+        ),
+      ),
+      (route) => false,
     );
   }
 

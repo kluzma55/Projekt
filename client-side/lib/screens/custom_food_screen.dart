@@ -4,8 +4,12 @@ import 'package:flutter/services.dart';
 import '../database/user_database.dart';
 import '../models/in_memory/food_search_result.dart';
 import '../models/tables/custom_food.dart';
+import '../models/tables/diary_entry.dart';
+import '../services/diary_entry_service.dart';
+import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
+import '../widgets/diary_action_flows.dart';
 import 'ean_scanner_screen.dart';
 import 'food_detail_screen.dart';
 
@@ -13,8 +17,11 @@ class CustomFoodScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final CustomFood? editingFood;
   final UserDatabase? userDatabase;
+  final FoodSearchService? foodSearchService;
+  final DiaryEntryService? diaryEntryService;
   final bool embedded;
   final String? initialEan;
+  final bool returnEntryOnSave;
 
   /// Volitelný callback po uložení (např. při výběru potraviny do receptu).
   final ValueChanged<CustomFood>? onFoodSaved;
@@ -24,8 +31,11 @@ class CustomFoodScreen extends StatefulWidget {
     this.selectedDate,
     this.editingFood,
     this.userDatabase,
+    this.foodSearchService,
+    this.diaryEntryService,
     this.embedded = false,
     this.initialEan,
+    this.returnEntryOnSave = false,
     this.onFoodSaved,
   });
 
@@ -301,14 +311,28 @@ Future<void> _scanEan() async {
       ean: food.ean,
     );
 
-    await Navigator.push(
+    final savedEntry = await Navigator.push<DiaryEntry>(
       context,
       MaterialPageRoute(
         builder: (_) => FoodDetailScreen(
           food: result,
           selectedDate: widget.selectedDate ?? DateTime.now(),
+          diaryEntryService: widget.diaryEntryService,
         ),
       ),
+    );
+    if (!mounted || savedEntry == null) return;
+
+    if (widget.returnEntryOnSave && Navigator.canPop(context)) {
+      Navigator.pop(context, savedEntry);
+      return;
+    }
+
+    DiaryActionFlows.redirectToTodayDiaryAfterFoodSave(
+      context,
+      userDatabase: widget.userDatabase,
+      foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
     );
   }
 
@@ -826,12 +850,13 @@ Future<void> _scanEan() async {
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final food = displayedFoods[index];
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
+                      return Material(
+                        color: Colors.white,
+                        shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.grey.shade200),
+                          side: BorderSide(color: Colors.grey.shade200),
                         ),
+                        clipBehavior: Clip.antiAlias,
                         child: ListTile(
                           title: Text(
                             food.name,
