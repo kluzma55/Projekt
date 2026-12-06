@@ -182,7 +182,19 @@ void main() {
     expect(size500, size100);
 
     final textField = tester.widget<TextField>(customTextFieldFinder());
-    expect(textField.decoration?.hintText, 'vlastní množství | 350 ml');
+    expect(textField.decoration?.hintText, '350');
+    expect(textField.decoration?.hintStyle?.fontSize, 16);
+    expect(textField.decoration?.hintStyle?.color, AppColors.hint);
+    expect(textField.style?.fontSize, 16);
+    final mlSuffix = tester.widget<Text>(
+      find.descendant(
+        of: customTextFieldFinder(),
+        matching: find.text('ml'),
+      ),
+    );
+    expect(mlSuffix.style?.color, AppColors.darkGreen);
+    expect(mlSuffix.style?.fontSize, 16);
+    expect(mlSuffix.style?.fontWeight, FontWeight.w500);
 
     expect(find.byKey(const ValueKey('water_add_button')), findsOneWidget);
     expect(find.byKey(const ValueKey('water_remove_button')), findsOneWidget);

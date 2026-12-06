@@ -130,4 +130,10 @@ abstract class AppTextStyles {
     fontSize: 15,
     color: AppColors.hint,
   );
+
+  /// Placeholder text matching 16pt numeric input fields (e.g., amount inputs).
+  static const inputHint = TextStyle(
+    fontSize: 16,
+    color: AppColors.hint,
+  );
 }

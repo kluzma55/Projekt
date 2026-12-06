@@ -393,6 +393,8 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           keyboardType: TextInputType.number,
           inputFormatters: [PositiveIntegerInputFormatter()],
           textInputAction: TextInputAction.done,
+          hintText: '100',
+          hintStyle: AppTextStyles.inputHint,
           suffixText: widget.food.unit,
         ),
         if (_inlineAmountWarning != null) ...[

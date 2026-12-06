@@ -154,11 +154,6 @@ class _DrinkIntakeBottomSheetState extends State<DrinkIntakeBottomSheet> {
             inputFormatters: [
               PositiveIntegerInputFormatter(maxDigits: _maxInputDigits),
             ],
-            style: const TextStyle(
-              color: AppColors.darkGreen,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-            ),
             onTap: () {
               setState(() {
                 _selectedPresetMl = null;
@@ -171,12 +166,9 @@ class _DrinkIntakeBottomSheetState extends State<DrinkIntakeBottomSheet> {
                 _errorText = null;
               });
             },
-            hintText: 'vlastní množství | 350 ml',
-            suffixText: _customController.text.isNotEmpty ? 'ml' : null,
-            suffixStyle: const TextStyle(
-              color: AppColors.darkGreen,
-              fontWeight: FontWeight.w600,
-            ),
+            hintText: '350',
+            hintStyle: AppTextStyles.inputHint,
+            suffixText: 'ml',
             errorText: _errorText,
             fillColor: isCustomActive ? AppColors.softBlue : AppColors.white,
             borderColor:

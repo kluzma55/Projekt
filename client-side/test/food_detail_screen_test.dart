@@ -196,6 +196,13 @@ void main() {
 
     expect(fakeService.savedEntry, isNotNull);
     expect(fakeService.savedEntry!.amount, 1);
+
+    // Clearing the field shows the greyed-out '100' placeholder while initially defaulting to '100'.
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    final emptyField = tester.widget<TextField>(find.byType(TextField));
+    expect(emptyField.controller?.text, '');
+    expect(emptyField.decoration?.hintText, '100');
   });
 
   testWidgets('Amount larger than 20000 g shows warning and blocks save',
