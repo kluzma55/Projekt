@@ -46,6 +46,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _loading = false;
   bool _loadFailed = false;
   bool _saving = false;
+  bool _goalsDialogOpen = false;
 
   UserDatabase get _database => widget.userDatabase ?? UserDatabase.instance;
   bool get _isPreview => widget._previewProfile != null;
@@ -126,7 +127,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   Future<void> _editGoals({Map<String, Object?>? personalChanges}) async {
-    if (_saving) return;
+    if (_saving || _goalsDialogOpen) return;
     final creating = _profile == null;
     if (creating && personalChanges == null && !_validatePersonalDetails()) {
       return;
@@ -146,8 +147,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           dailyFatGoal: 0,
           dailyWaterGoalMl: const DailySummarySnapshot().goalLiters * 1000,
         );
+    setState(() => _goalsDialogOpen = true);
     final saved = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => EditProfileGoalsDialog(
         profile: initial,
         creatingProfile: creating,
@@ -169,7 +172,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         }, showErrorBanner: false),
       ),
     );
-    if (saved != true || !mounted || _isPreview) return;
+    if (!mounted) return;
+    setState(() => _goalsDialogOpen = false);
+    if (saved != true || _isPreview) return;
     showSavedNotification(
       context,
       creating
@@ -215,7 +220,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       useSafeAreaForBody: true,
       bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 3,
-        onTap: _saving ? null : widget.onNavigationTap,
+        onTap: _saving || _goalsDialogOpen ? null : widget.onNavigationTap,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

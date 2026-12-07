@@ -36,6 +36,25 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 
 Future<void> _open(WidgetTester tester) => _tap(tester, find.text('Upravit'));
 
+Future<void> _expectNavigationBlocked(WidgetTester tester) async {
+  final navigation = find.byType(AppBottomNavigation);
+  expect(tester.widget<AppBottomNavigation>(navigation).onTap, isNull);
+  final bounds = tester.getRect(navigation);
+  for (final label in ['Dnes', 'Deník', 'Přehled', 'Profil']) {
+    final tab = find.descendant(of: navigation, matching: find.text(label));
+    expect(tab, findsOneWidget);
+    await tester.tapAt(Offset(tester.getCenter(tab).dx, bounds.bottom - 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Upravit cíle'), findsOneWidget);
+    expect(tester.widget<AppBottomNavigation>(navigation).onTap, isNull);
+  }
+}
+
+void _expectNavigationEnabled(WidgetTester tester) {
+  final navigation = find.byType(AppBottomNavigation);
+  expect(tester.widget<AppBottomNavigation>(navigation).onTap, isNotNull);
+}
+
 Future<void> _enter(WidgetTester tester, String label, String value) async {
   await tester.ensureVisible(_field(label));
   await tester.enterText(_field(label), value);
@@ -294,7 +313,9 @@ void main() {
       expect(_value(tester, label), isEmpty);
       expect(_decoration(tester, label)?.hintText, hint);
     }
+    await _expectNavigationBlocked(tester);
     await _tap(tester, find.byTooltip('Zavřít'));
+    _expectNavigationEnabled(tester);
     expect(await tester.runAsync(db.getUserProfile), isNull);
     expect(find.byType(SnackBar), findsNothing);
 
@@ -320,6 +341,7 @@ void main() {
       tester,
       find.text('Osobní údaje byly uloženy.\nCíle byly úspěšně uloženy.'),
     );
+    _expectNavigationEnabled(tester);
     expect(
       tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
       AppColors.green,
@@ -459,6 +481,11 @@ void main() {
     expect((await tester.runAsync(db.getUserProfile))?.name, 'Saša');
 
     await _open(tester);
+    await _expectNavigationBlocked(tester);
+    await _tap(tester, find.byTooltip('Zavřít'));
+    _expectNavigationEnabled(tester);
+
+    await _open(tester);
     final goalEdits = {
       'Aktuální váha': '69,25',
       'Cílová váha': '66.5',
@@ -480,6 +507,7 @@ void main() {
     );
     expect(find.text('Upravit cíle'), findsOneWidget);
     expect(find.text('Cíle byly úspěšně uloženy.'), findsNothing);
+    await _expectNavigationBlocked(tester);
     for (final entry in goalEdits.entries) {
       expect(_value(tester, entry.key), entry.value);
     }
@@ -491,6 +519,7 @@ void main() {
     await _tap(tester, saveGoals);
     await _waitFor(tester, find.text('Cíle byly úspěšně uloženy.'));
     expect(find.text('Upravit cíle'), findsNothing);
+    _expectNavigationEnabled(tester);
     final retried = (await tester.runAsync(db.getUserProfile))!;
     expect(retried.weightKg, 69.25);
     expect(retried.targetWeightKg, 66.5);
