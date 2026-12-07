@@ -286,7 +286,7 @@ void main() {
       ('Cílová váha', '65'),
       ('Výška', '170'),
       ('Denní příjem', '1950'),
-      ('Denní výdej', 'Např. 2500'),
+      ('Denní výdej', '2500'),
       ('Bílkoviny', '120'),
       ('Sacharidy', '225'),
       ('Tuky', '65'),
