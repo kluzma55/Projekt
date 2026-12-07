@@ -14,7 +14,7 @@ enum _GoalField {
   expenditure(
     'Denní výdej',
     'kcal',
-    'Např. 2500',
+    '2500',
     1,
     20000,
     fractionDigits: 0,
