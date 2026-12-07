@@ -45,14 +45,20 @@ Future<void> _resetDatabase() async {
 }
 
 Future<void> _pumpDb(WidgetTester tester) async {
-  for (int i = 0; i < 20; i++) {
+  for (int i = 0; i < 6; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pump();
+  }
+  for (int i = 0; i < 20; i++) {
     if (find.byType(CircularProgressIndicator).evaluate().isEmpty) {
       break;
     }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
   }
   await tester.pump(const Duration(milliseconds: 300));
 }
@@ -195,7 +201,7 @@ void main() {
       await tester.pump();
 
       expect(
-        find.text('Přidejte do receptu alespoň jednu surovinu.'),
+        find.text('Přidejte do receptu alespoň jednu potravinu.'),
         findsOneWidget,
       );
       final meals =

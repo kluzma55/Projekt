@@ -210,7 +210,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: const Text('Přidejte do receptu alespoň jednu surovinu.'),
+            content: const Text('Přidejte do receptu alespoň jednu potravinu.'),
             backgroundColor: Colors.red.shade700,
           ),
         );
@@ -400,7 +400,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'Suroviny (${_ingredients.length})',
+                    'Potraviny (${_ingredients.length})',
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
@@ -411,7 +411,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                   key: const Key('custom_meal_add_ingredient_button'),
                   onPressed: _openAddIngredientSheet,
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Přidat surovinu'),
+                  label: const Text('Přidat potravinu'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.foodSoftGreen,
                     foregroundColor: AppColors.green,
@@ -428,7 +428,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  'Zatím jste nepřidali žádné suroviny. Klepněte na „Přidat surovinu“.',
+                  'Zatím jste nepřidali žádné potraviny.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
@@ -478,7 +478,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                             onPressed: () => _editIngredientAmount(index),
                           ),
                           IconButton(
-                            tooltip: 'Odebrat surovinu',
+                            tooltip: 'Odebrat potravinu',
                             icon: Icon(
                               Icons.close,
                               size: 18,
@@ -724,7 +724,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           subtitle: Text(
-                            '${ingredients.length} surovin  •  '
+                            '${ingredients.length} potravin  •  '
                             '${_formatNumber(mealWeight)} g  •  '
                             '${_formatNumber(mealKcal)} kcal',
                             style: const TextStyle(fontSize: 12.5),
@@ -904,7 +904,7 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Přidat surovinu do receptu',
+                    'Přidat potravinu do receptu',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
                 ),

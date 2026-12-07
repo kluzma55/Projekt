@@ -266,8 +266,8 @@ Future<void> _scanEan() async {
           SnackBar(
             content: Text(
               wasEditing
-                  ? 'Produkt „${savedFood.name}“ byl upraven.'
-                  : 'Produkt „${savedFood.name}“ byl uložen.',
+                  ? 'Potravina „${savedFood.name}“ byla upravena.'
+                  : 'Potravina „${savedFood.name}“ byla uložena.',
             ),
             backgroundColor: AppColors.green,
           ),
@@ -426,7 +426,7 @@ Future<void> _scanEan() async {
         child: Column(
           children: [
             AppScreenHeader(
-              title: isEditing ? 'Upravit produkt' : 'Vlastní produkt',
+              title: isEditing ? 'Upravit potravinu' : 'Vlastní potravina',
               showDates: false,
               onBack: () => Navigator.maybePop(context),
             ),
@@ -451,7 +451,7 @@ Future<void> _scanEan() async {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Název produktu *',
+              'Název potraviny *',
               style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
             ),
             const SizedBox(height: 6),
@@ -470,7 +470,7 @@ Future<void> _scanEan() async {
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Vyplňte název produktu';
+                  return 'Vyplňte název potraviny';
                 }
                 return null;
               },
@@ -656,7 +656,7 @@ Future<void> _scanEan() async {
                           color: Colors.white,
                         ),
                       )
-                    : Text(isEditing ? 'Uložit změny' : 'Uložit produkt'),
+                    : Text(isEditing ? 'Uložit změny' : 'Uložit potravinu'),
               ),
             ),
             if (!isEditing) ...[
@@ -667,7 +667,7 @@ Future<void> _scanEan() async {
                     ? null
                     : () => _saveProduct(logToDiaryAfterSave: true),
                 icon: const Icon(Icons.restaurant, size: 18),
-                label: const Text('Uložit a zapsat do jídelníčku'),
+                label: const Text('Uložit a zapsat do deníku'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.green,
                   side: BorderSide(color: AppColors.green),
@@ -685,7 +685,7 @@ Future<void> _scanEan() async {
                 onPressed:
                     _isSaving ? null : () => _confirmAndDelete(_editingFood!),
                 icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Smazat produkt'),
+                label: const Text('Smazat potravinu'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.red.shade700,
                   side: BorderSide(color: Colors.red.shade300),
