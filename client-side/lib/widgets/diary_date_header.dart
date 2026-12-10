@@ -6,16 +6,6 @@ import 'app_tokens.dart';
 /// Shared Czech date formatting and comparison helpers used by
 /// [DiaryDateHeader] and [DiaryDatePickerDialog].
 abstract class DiaryDateUtils {
-  static const List<String> _weekdays = [
-    'Pondělí',
-    'Úterý',
-    'Středa',
-    'Čtvrtek',
-    'Pátek',
-    'Sobota',
-    'Neděle',
-  ];
-
   static const List<String> _shortWeekdays = [
     'Po',
     'Út',
@@ -67,9 +57,9 @@ abstract class DiaryDateUtils {
   /// Returns weekday header abbreviations (`Po`..`Ne`).
   static List<String> get shortWeekdays => _shortWeekdays;
 
-  /// Formats e.g. `Středa 28. října`.
+  /// Formats e.g. `St 28. října`.
   static String formatWeekdayDayMonth(DateTime date) =>
-      '${_weekdays[date.weekday - 1]} ${date.day}. ${_monthsGenitive[date.month - 1]}';
+      '${_shortWeekdays[date.weekday - 1]} ${date.day}. ${_monthsGenitive[date.month - 1]}';
 
   /// Formats e.g. `2026 · Dnes`, `2026 · Včera`, or `2026`.
   static String formatYearWithRelative(DateTime date, DateTime today) {
@@ -112,7 +102,7 @@ abstract class DiaryDateUtils {
 }
 
 /// Reusable diary header with optional [title], day-switcher arrows,
-/// "Zpět na dnešek", and a calendar modal trigger.
+/// a calendar modal trigger, and a ">>|" jump-to-today button.
 class DiaryDateHeader extends StatelessWidget {
   final String? title;
   final DateTime selectedDate;
@@ -138,147 +128,133 @@ class DiaryDateHeader extends StatelessWidget {
     final normalizedSelected = DiaryDateUtils.dateOnly(selectedDate);
     final normalizedToday = DiaryDateUtils.dateOnly(today);
     final isToday = !normalizedSelected.isBefore(normalizedToday);
+    final dateRowHeight = MediaQuery.textScalerOf(context).scale(29.0);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title != null && title!.isNotEmpty) ...[
-          Text(title!, style: AppTextStyles.screenTitle),
-          const SizedBox(height: AppSpacing.sectionGap),
-        ],
-        Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useBalancedSides = constraints.maxWidth >= 340;
+        final prevButton = _CircleNavButton(
+          buttonKey: const ValueKey('diary_prev_day_button'),
+          icon: Icons.chevron_left,
+          tooltip: 'Předchozí den',
+          onTap: onPreviousDay,
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _CircleNavButton(
-              buttonKey: const ValueKey('diary_prev_day_button'),
-              icon: Icons.chevron_left,
-              tooltip: 'Předchozí den',
-              onTap: onPreviousDay,
-            ),
-            const SizedBox(width: AppSpacing.smallGap),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+            if (title != null && title!.isNotEmpty) ...[
+              Text(title!, style: AppTextStyles.screenTitle),
+              const SizedBox(height: AppSpacing.sectionGap),
+            ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Semantics(
-                    button: true,
-                    label: 'Kalendář',
-                    child: InkWell(
-                      key: const ValueKey('diary_calendar_button'),
-                      onTap: onOpenCalendar,
-                      borderRadius: BorderRadius.circular(AppRadii.chip),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.calendar_month_outlined,
-                                size: 18,
-                                color: AppColors.green,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                DiaryDateUtils.formatWeekdayDayMonth(
-                                  normalizedSelected,
-                                ),
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.darkGreen,
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              const Icon(
-                                Icons.keyboard_arrow_down,
-                                size: 19,
-                                color: AppColors.darkGreen,
-                              ),
-                            ],
-                          ),
-                        ),
+                  if (useBalancedSides)
+                    SizedBox(
+                      width: 90,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: prevButton,
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: isToday
-                        ? Text(
-                            '${normalizedSelected.year} · Dnes',
-                            maxLines: 1,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppColors.muted,
-                            ),
-                          )
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '${normalizedSelected.year} · ',
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.muted,
-                                ),
+                    )
+                  else
+                    prevButton,
+                  const SizedBox(width: AppSpacing.smallGap),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Semantics(
+                          button: true,
+                          label: 'Kalendář',
+                          child: InkWell(
+                            key: const ValueKey('diary_calendar_button'),
+                            onTap: onOpenCalendar,
+                            borderRadius: BorderRadius.circular(AppRadii.chip),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
                               ),
-                              InkWell(
-                                key: const ValueKey(
-                                  'diary_back_to_today_button',
-                                ),
-                                onTap: onBackToToday,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.chip,
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 3,
-                                    vertical: 1,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.replay,
-                                        size: 14,
-                                        color: AppColors.green,
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Zpět na dnešek',
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
+                              child: SizedBox(
+                                height: dateRowHeight,
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.calendar_month_outlined,
+                                          size: 20,
                                           color: AppColors.green,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          DiaryDateUtils.formatWeekdayDayMonth(
+                                            normalizedSelected,
+                                          ),
+                                          maxLines: 1,
+                                          style: const TextStyle(
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.darkGreen,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        const Icon(
+                                          Icons.keyboard_arrow_down,
+                                          size: 21,
+                                          color: AppColors.darkGreen,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ],
+                            ),
                           ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          '${normalizedSelected.year}',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.summaryMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.smallGap),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _CircleNavButton(
+                        buttonKey: const ValueKey('diary_next_day_button'),
+                        icon: Icons.chevron_right,
+                        tooltip: 'Následující den',
+                        onTap: isToday ? null : onNextDay,
+                      ),
+                      const SizedBox(width: 6),
+                      _JumpToTodayButton(
+                        buttonKey: const ValueKey('diary_back_to_today_button'),
+                        tooltip: 'Zpět na dnešek',
+                        onTap: isToday ? null : onBackToToday,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: AppSpacing.smallGap),
-            _CircleNavButton(
-              buttonKey: const ValueKey('diary_next_day_button'),
-              icon: Icons.chevron_right,
-              tooltip: 'Následující den',
-              onTap: isToday ? null : onNextDay,
-            ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -715,11 +691,11 @@ class _CircleNavButton extends StatelessWidget {
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: SizedBox(
-            width: 38,
-            height: 38,
+            width: 42,
+            height: 42,
             child: Icon(
               icon,
-              size: 22,
+              size: 24,
               color: enabled ? iconColor : AppColors.hint.withValues(alpha: 0.6),
             ),
           ),
@@ -727,4 +703,89 @@ class _CircleNavButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _JumpToTodayButton extends StatelessWidget {
+  final Key? buttonKey;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  const _JumpToTodayButton({
+    this.buttonKey,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled
+        ? AppColors.green
+        : AppColors.hint.withValues(alpha: 0.55);
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: tooltip,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: Material(
+          color: Colors.transparent,
+          shape: CircleBorder(
+            side: BorderSide(color: color, width: 1.0),
+          ),
+          child: InkWell(
+            key: buttonKey,
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: SizedBox(
+              width: 42,
+              height: 42,
+              child: Center(
+                child: CustomPaint(
+                  size: const Size(20, 20),
+                  painter: _JumpToTodayIconPainter(color: color),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _JumpToTodayIconPainter extends CustomPainter {
+  final Color color;
+
+  const _JumpToTodayIconPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final sx = size.width / 24.0;
+    final sy = size.height / 24.0;
+
+    final path = Path()
+      ..moveTo(4 * sx, 6 * sy)
+      ..lineTo(10 * sx, 12 * sy)
+      ..lineTo(4 * sx, 18 * sy)
+      ..moveTo(11 * sx, 6 * sy)
+      ..lineTo(17 * sx, 12 * sy)
+      ..lineTo(11 * sx, 18 * sy)
+      ..moveTo(20 * sx, 6 * sy)
+      ..lineTo(20 * sx, 18 * sy);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _JumpToTodayIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

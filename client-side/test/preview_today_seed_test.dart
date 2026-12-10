@@ -34,13 +34,15 @@ void main() {
     final refToday = DateTime(2026, 12, 1);
     await seedManualTestData(referenceDate: refToday);
 
-    // 1. Food catalog is expanded with Czech foods; UserProfile and CustomFood are not seeded.
+    // 1. Food catalog is expanded with Czech foods; baseline profile yields 1850 kcal BMR; CustomFood is not seeded.
     final foods = await FoodDatabase.instance.getAllFoods();
     expect(foods.length, greaterThanOrEqualTo(25));
     expect(foods.any((f) => f.name == 'Řecký jogurt bílý 0%'), isTrue);
     expect(foods.any((f) => f.ean.isNotEmpty), isTrue);
 
-    expect(await UserDatabase.instance.getUserProfile(), isNull);
+    final seededProfile = await UserDatabase.instance.getUserProfile();
+    expect(seededProfile, isNotNull);
+    expect(DailySummarySnapshot.calculateBasalMetabolism(seededProfile!), 1850);
     expect(await UserDatabase.instance.searchCustomFoodsByName(''), isEmpty);
 
     // 2. Today stays completely empty always.
@@ -82,6 +84,7 @@ void main() {
     );
     expect(yesterdaySummary.waterLiters, greaterThan(0));
     expect(yesterdaySummary.otherDrinksLiters, greaterThan(0));
+    expect(yesterdaySummary.basalKcal, 1850);
     expect(
       yesterdaySummary.activityLogs.any((a) => !a.isCustomActivity),
       isTrue,
@@ -91,7 +94,7 @@ void main() {
       isTrue,
     );
 
-    // 4. Multi-week span (back > 3 weeks) + natural empty gap days.
+    // 4. Multi-week span (back > 3 weeks), over-goal expenditure days, and natural empty gap days.
     final threeWeeksAgoKey = DiaryDateUtils.formatDateKey(
       DateTime(refToday.year, refToday.month, refToday.day - 24),
     );
@@ -101,6 +104,24 @@ void main() {
     );
     expect(threeWeeksAgoSummary.diaryEntries, isNotEmpty);
     expect(threeWeeksAgoSummary.activityLogs, isNotEmpty);
+    expect(threeWeeksAgoSummary.basalKcal, 1850);
+
+    var overGoalExpenditureDays = 0;
+    for (final daysAgo in const [4, 15, 18, 24]) {
+      final key = DiaryDateUtils.formatDateKey(
+        DateTime(refToday.year, refToday.month, refToday.day - daysAgo),
+      );
+      final summary = await DailySummarySnapshot.loadForDate(
+        userDb: UserDatabase.instance,
+        dateKey: key,
+      );
+      expect(summary.basalKcal, 1850);
+      final totalBurned = summary.basalKcal + summary.activityKcal;
+      if (totalBurned > summary.goalExpenditureKcal) {
+        overGoalExpenditureDays++;
+      }
+    }
+    expect(overGoalExpenditureDays, 4);
 
     for (final gapDaysAgo in const [3, 6, 10, 14, 17, 20, 22, 23]) {
       final gapKey = DiaryDateUtils.formatDateKey(

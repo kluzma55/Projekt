@@ -8,6 +8,7 @@ import 'models/in_memory/food_search_result.dart';
 import 'models/tables/activity.dart';
 import 'models/tables/activity_log.dart';
 import 'models/tables/diary_entry.dart';
+import 'models/tables/user_profile.dart';
 import 'screens/today_screen.dart';
 import 'services/diary_entry_service.dart';
 import 'widgets/app_theme.dart';
@@ -41,8 +42,9 @@ Future<void> _resetDatabasesForTesting() async {
   await UserDatabase.instance.database;
 }
 
-/// Seeds the expanded Czech food catalog and several weeks of realistic
-/// past history while keeping [referenceDate] (today) empty.
+/// Seeds the expanded Czech food catalog, a baseline user profile (1850 kcal
+/// basal metabolism), and several weeks of realistic past history while keeping
+/// [referenceDate] (today) empty of diary/activity/water entries.
 Future<void> seedManualTestData({
   DateTime? referenceDate,
   FoodDatabase? foodDatabase,
@@ -53,11 +55,36 @@ Future<void> seedManualTestData({
   final today = DiaryDateUtils.dateOnly(referenceDate ?? DateTime.now());
 
   final catalogByName = await _seedTestFoods(foodDb);
+  await _seedUserProfileIfEmpty(userDb);
   await _seedHistoryIfEmpty(
     today: today,
     foodDb: foodDb,
     userDb: userDb,
     catalogByName: catalogByName,
+  );
+}
+
+Future<void> _seedUserProfileIfEmpty(UserDatabase userDb) async {
+  final existing = await userDb.getUserProfile();
+  if (existing != null) return;
+
+  // Mifflin-St Jeor for 82 kg, 184 cm, 25 y, male:
+  // (10 * 82) + (6.25 * 184) - (5 * 25) + 5 = 1850 kcal/day basal metabolism.
+  await userDb.saveUserProfile(
+    (_) => UserProfile(
+      name: 'Demo uživatel',
+      weightKg: 82.0,
+      targetWeightKg: 78.0,
+      heightCm: 184.0,
+      age: 25,
+      gender: 'M',
+      dailyKcalGoal: 1950.0,
+      dailyKcalExpenditureGoal: UserProfile.defaultDailyKcalExpenditureGoal,
+      dailyProteinGoal: 120.0,
+      dailyCarbsGoal: 225.0,
+      dailyFatGoal: 65.0,
+      dailyWaterGoalMl: 2000.0,
+    ),
   );
 }
 
@@ -710,7 +737,7 @@ const List<_SeedDayPlan> _historyPlans = [
       _SeedMealItem('Hořká čokoláda 70 %', 20, DiaryEntry.other),
     ],
     activities: [
-      _SeedActivity.catalog('Běh', 38, distanceKm: 6.8),
+      _SeedActivity.catalog('Běh', 32, distanceKm: 5.5),
       _SeedActivity.custom('Protažení po běhu', 15, kcal: 75),
     ],
   ),
@@ -736,7 +763,7 @@ const List<_SeedDayPlan> _historyPlans = [
     ],
   ),
   // Days ago = 3 intentionally left empty.
-  // Over-goal calories + over-goal hydration day.
+  // Over-goal intake, expenditure, and hydration day.
   _SeedDayPlan(
     daysAgo: 4,
     pureWaterMl: 1800,
@@ -765,7 +792,8 @@ const List<_SeedDayPlan> _historyPlans = [
       _SeedMealItem('Avokádo', 110, DiaryEntry.dinner),
     ],
     activities: [
-      _SeedActivity.catalog('Jízda na kole', 55, distanceKm: 21.4),
+      _SeedActivity.catalog('Jízda na kole', 70, distanceKm: 26.5),
+      _SeedActivity.catalog('Jóga / protažení', 20),
     ],
   ),
   // Food & drinks only (no activity).
@@ -886,8 +914,9 @@ const List<_SeedDayPlan> _historyPlans = [
       _SeedMealItem('Brokolice', 160, DiaryEntry.lunch),
       _SeedMealItem('Tvaroh polotučný', 175, DiaryEntry.dinner),
     ],
+    // Over-goal expenditure day.
     activities: [
-      _SeedActivity.catalog('Běh v terénu', 48, distanceKm: 7.6),
+      _SeedActivity.catalog('Běh v terénu', 60, distanceKm: 9.8),
     ],
   ),
   _SeedDayPlan(
@@ -913,8 +942,10 @@ const List<_SeedDayPlan> _historyPlans = [
       _SeedMealItem('Proteinová tyčinka čokoládová', 55, DiaryEntry.afternoonSnack),
       _SeedMealItem('Rajčata cherry', 140, DiaryEntry.dinner),
     ],
+    // Over-goal expenditure day.
     activities: [
       _SeedActivity.custom('Squash s kamarádem', 60, kcal: 510),
+      _SeedActivity.catalog('Běh na pásu', 25, distanceKm: 3.8),
     ],
   ),
   _SeedDayPlan(

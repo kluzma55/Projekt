@@ -6,8 +6,13 @@ abstract class AppColors {
   static const background = Color(0xFFF6F7EF);
 
   /// Primary brand accent: main action buttons, interactive links/icons,
-  /// active states, key numeric highlights, and confirmation banners.
+  /// active states, key numeric highlights, confirmation banners, and
+  /// over-goal calorie ring stripes.
   static const green = Color(0xFF35634B);
+
+  /// Slightly lighter sage-green fill for the calorie progress ring up to 100%
+  /// of the daily goal (with [green] stripes overlaid when over the goal).
+  static const calorieRingGreen = Color(0xFF52886B);
 
   /// Primary dark text for headings, titles, input values, and labels.
   static const darkGreen = Color(0xFF233B2D);
@@ -44,8 +49,8 @@ abstract class AppColors {
   /// Light blue accent for secondary/other drinks progress ring and legend.
   static const lightBlue = Color(0xFF7EC2F3);
 
-  /// Warm amber accent for activity expenditure ring/legend, carbohydrate bars,
-  /// activity action buttons, and logged activity calories.
+  /// Warm amber accent for activity expenditure ring/legend, activity action
+  /// buttons, and logged activity calories.
   /// Used in [DailySummaryCard], [TodayScreen], and [DiaryMainScreen].
   static const activityAmber = Color(0xFFB78B3A);
 
@@ -57,9 +62,41 @@ abstract class AppColors {
   /// its legend label. Used in [DailySummaryCard].
   static const activityRed = Color(0xFFA8474F);
 
-  /// Terracotta accent for the fat macro progress bar.
+  /// Deeper muted red for over-goal stripes when expenditure excess wraps past
+  /// the basal segment onto [activityRed]. Used in [ExpenditureRingWidget].
+  static const activityOverRed = Color(0xFF783137);
+
+  /// Dusty rose accent for the protein macro progress bar.
   /// Used in [DailySummaryCard].
-  static const macroFat = Color(0xFF9C5447);
+  static const macroProtein = Color(0xFFC4726E);
+
+  /// Darker rose shade for over-goal stripes on the protein macro bar.
+  /// Used in [DailySummaryCard].
+  static const macroProteinOver = Color(0xFF8F4541);
+
+  /// Slate blue accent for the carbohydrate macro progress bar.
+  /// Used in [DailySummaryCard].
+  static const macroCarbs = Color(0xFF7289A8);
+
+  /// Darker slate-blue shade for over-goal stripes on the carbs macro bar.
+  /// Used in [DailySummaryCard].
+  static const macroCarbsOver = Color(0xFF475C7A);
+
+  /// Warm ochre accent for the fat macro progress bar.
+  /// Used in [DailySummaryCard].
+  static const macroFat = Color(0xFFC29A5B);
+
+  /// Darker ochre shade for over-goal stripes on the fat macro bar.
+  /// Used in [DailySummaryCard].
+  static const macroFatOver = Color(0xFF8E682E);
+
+  /// Soft blue row background for diary entries counted toward fluid intake.
+  /// Used in [DiaryMainScreen] and [DiaryEntryRow].
+  static const fluidEntryBg = Color(0xFFDDEBF9);
+
+  /// Blue droplet icon accent for diary entries counted toward fluid intake.
+  /// Used in [DiaryMainScreen] and [DiaryEntryRow].
+  static const fluidEntryIcon = Color(0xFF3F84CC);
 
   /// Soft sage fill for the food action button icon badge.
   /// Used in [TodayScreen] and [DiaryMainScreen].
@@ -86,12 +123,12 @@ abstract class AppColors {
   /// inside [DailySummaryCard] and progress rings.
   static const summaryText = Color(0xFF1F2B24);
 
-  /// Muted sage-gray for secondary labels and legends inside [DailySummaryCard]
-  /// and progress rings.
-  static const summaryMuted = Color(0xFF5A665E);
+  /// High-contrast sage-charcoal for secondary labels and legends inside
+  /// [DailySummaryCard] and progress rings.
+  static const summaryMuted = Color(0xFF425046);
 
-  /// Soft muted text for goal denominators in macro progress bars.
-  static const summaryGoalMuted = Color(0xFF6E7A72);
+  /// Rich sage-gray for goal denominators in macro progress bars.
+  static const summaryGoalMuted = Color(0xFF4B594F);
 
   /// Unfilled circular progress ring track in [IntakeRingsWidget] and
   /// [ExpenditureRingWidget].

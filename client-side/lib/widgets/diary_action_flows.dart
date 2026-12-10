@@ -246,38 +246,32 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Builds the compact "Voda" pill button for multi-action rows.
+  /// Builds the compact "Pitný režim" pill button for multi-action rows.
   static Widget compactDrinkButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
-      icon: Icons.water_drop_outlined,
-      label: 'Voda',
+      label: 'Pitný režim',
       backgroundColor: AppColors.softBlue,
-      borderColor: AppColors.waterBlue.withValues(alpha: 0.35),
-      accentColor: AppColors.waterBlue,
+      borderColor: AppColors.waterBlue.withValues(alpha: 0.45),
       onTap: onTap,
     );
   }
 
-  /// Builds the compact "Zapsat" food pill button for multi-action rows.
+  /// Builds the compact "Zapsat jídlo" pill button for multi-action rows.
   static Widget compactFoodButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
-      icon: Icons.restaurant,
-      label: 'Zapsat',
+      label: 'Zapsat jídlo',
       backgroundColor: AppColors.lightGreen,
-      borderColor: AppColors.green.withValues(alpha: 0.35),
-      accentColor: AppColors.green,
+      borderColor: AppColors.green.withValues(alpha: 0.45),
       onTap: onTap,
     );
   }
 
-  /// Builds the compact "Vlastní" custom-food pill button for multi-action rows.
+  /// Builds the compact "Vytvořit jídlo" pill button for multi-action rows.
   static Widget compactCustomFoodButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
-      icon: Icons.soup_kitchen,
-      label: 'Vlastní',
+      label: 'Vytvořit jídlo',
       backgroundColor: AppColors.activitySoftAmber,
-      borderColor: AppColors.activityAmber.withValues(alpha: 0.35),
-      accentColor: AppColors.activityAmber,
+      borderColor: AppColors.activityAmber.withValues(alpha: 0.45),
       onTap: onTap,
     );
   }
@@ -285,22 +279,20 @@ abstract class DiaryActionFlows {
   /// Builds the compact "Zapsat aktivitu" pill button for expenditure rows.
   static Widget compactActivityButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
-      icon: Icons.fitness_center,
       label: 'Zapsat aktivitu',
       backgroundColor: AppColors.activitySoftAmber,
-      borderColor: AppColors.activityAmber.withValues(alpha: 0.35),
-      accentColor: AppColors.activityAmber,
+      borderColor: AppColors.activityAmber.withValues(alpha: 0.45),
       onTap: onTap,
     );
   }
 
-  /// Builds the "Zapsat aktivity" action button matching [TodayScreen].
+  /// Builds the "Zapsat aktivitu" action button matching [TodayScreen].
   static Widget activityButton({required VoidCallback? onTap}) {
     return AppActionRowButton(
       icon: Icons.fitness_center,
       iconBgColor: AppColors.activitySoftAmber,
       accentColor: AppColors.activityAmber,
-      label: 'Zapsat aktivity',
+      label: 'Zapsat aktivitu',
       onTap: onTap,
     );
   }
