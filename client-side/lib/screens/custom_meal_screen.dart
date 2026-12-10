@@ -3,29 +3,180 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../database/food_database.dart';
 import '../database/user_database.dart';
 import '../models/in_memory/food_search_result.dart';
+import '../models/tables/custom_food.dart';
 import '../models/tables/custom_meal.dart';
+import '../models/tables/diary_entry.dart';
+import '../models/tables/food.dart';
+import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
+import '../widgets/app_tokens.dart';
+import '../widgets/diary_action_flows.dart';
+import '../widgets/primitives/app_card.dart';
+import '../widgets/primitives/app_form_scaffold.dart';
+import '../widgets/primitives/app_macro_pill.dart';
+import '../widgets/primitives/app_search_bar.dart';
+import '../widgets/primitives/app_search_states.dart';
+import '../widgets/primitives/app_swipe_to_delete.dart';
+import '../widgets/primitives/app_text_field.dart';
+import '../widgets/save_entry_button.dart';
+import '../widgets/saved_notification.dart';
 import 'ean_scanner_screen.dart';
+import 'food_detail_screen.dart';
+import 'saved_custom_items_screen.dart';
 
+class _MealIngredientDraft {
+  CustomMealIngredient ingredient;
+  final TextEditingController amountController;
+  double kcalPerUnit;
+  double proteinPerUnit;
+  double carbsPerUnit;
+  double sugarsPerUnit;
+  double fatPerUnit;
+  double saturatedFatPerUnit;
+  double fibersPerUnit;
+  double saltPerUnit;
+  FoodSearchResult? latestSource;
+  bool hasSourceChanged = false;
+  bool isSourceMissing = false;
+
+  _MealIngredientDraft({
+    required this.ingredient,
+    required this.amountController,
+    required this.kcalPerUnit,
+    required this.proteinPerUnit,
+    required this.carbsPerUnit,
+    required this.sugarsPerUnit,
+    required this.fatPerUnit,
+    required this.saturatedFatPerUnit,
+    required this.fibersPerUnit,
+    required this.saltPerUnit,
+  });
+
+  bool get needsWarning => hasSourceChanged || isSourceMissing;
+
+  bool differsFromSource(FoodSearchResult source) {
+    final sourceUnit = source.unit == 'ml' ? 'ml' : 'g';
+    if (source.name.trim() != ingredient.foodName.trim()) return true;
+    if (sourceUnit != ingredient.unit) return true;
+
+    bool differs(double a, double b) => (a - b).abs() > 0.05;
+
+    return differs(kcalPerUnit * 100.0, source.kcalPer100) ||
+        differs(proteinPerUnit * 100.0, source.proteinPer100) ||
+        differs(carbsPerUnit * 100.0, source.carbsPer100) ||
+        differs(sugarsPerUnit * 100.0, source.sugarsPer100 ?? 0.0) ||
+        differs(fatPerUnit * 100.0, source.fatPer100) ||
+        differs(saturatedFatPerUnit * 100.0, source.saturatedFatPer100 ?? 0.0) ||
+        differs(fibersPerUnit * 100.0, source.fibersPer100 ?? 0.0) ||
+        differs(saltPerUnit * 100.0, source.saltPer100 ?? 0.0);
+  }
+
+  void applySource(FoodSearchResult source) {
+    final sourceUnit = source.unit == 'ml' ? 'ml' : 'g';
+    kcalPerUnit = source.kcalPer100 / 100.0;
+    proteinPerUnit = source.proteinPer100 / 100.0;
+    carbsPerUnit = source.carbsPer100 / 100.0;
+    sugarsPerUnit = (source.sugarsPer100 ?? 0.0) / 100.0;
+    fatPerUnit = source.fatPer100 / 100.0;
+    saturatedFatPerUnit = (source.saturatedFatPer100 ?? 0.0) / 100.0;
+    fibersPerUnit = (source.fibersPer100 ?? 0.0) / 100.0;
+    saltPerUnit = (source.saltPer100 ?? 0.0) / 100.0;
+
+    final amount = ingredient.amountGrams;
+    ingredient = ingredient.copyWith(
+      foodName: source.name,
+      unit: sourceUnit,
+      kcal: kcalPerUnit * amount,
+      proteinG: proteinPerUnit * amount,
+      carbsG: carbsPerUnit * amount,
+      sugarsG: sugarsPerUnit * amount,
+      fatG: fatPerUnit * amount,
+      saturatedFatG: saturatedFatPerUnit * amount,
+      fibersG: fibersPerUnit * amount,
+      saltG: saltPerUnit * amount,
+    );
+    latestSource = null;
+    hasSourceChanged = false;
+    isSourceMissing = false;
+  }
+
+  factory _MealIngredientDraft.fromIngredient(CustomMealIngredient ing) {
+    final baseAmount = ing.amountGrams > 0 ? ing.amountGrams : 1.0;
+    return _MealIngredientDraft(
+      ingredient: ing,
+      amountController: TextEditingController(
+        text: _formatEditableNumber(ing.amountGrams),
+      ),
+      kcalPerUnit: ing.amountGrams > 0 ? ing.kcal / baseAmount : 0.0,
+      proteinPerUnit: ing.amountGrams > 0 ? ing.proteinG / baseAmount : 0.0,
+      carbsPerUnit: ing.amountGrams > 0 ? ing.carbsG / baseAmount : 0.0,
+      sugarsPerUnit: ing.amountGrams > 0 ? ing.sugarsG / baseAmount : 0.0,
+      fatPerUnit: ing.amountGrams > 0 ? ing.fatG / baseAmount : 0.0,
+      saturatedFatPerUnit:
+          ing.amountGrams > 0 ? ing.saturatedFatG / baseAmount : 0.0,
+      fibersPerUnit: ing.amountGrams > 0 ? ing.fibersG / baseAmount : 0.0,
+      saltPerUnit: ing.amountGrams > 0 ? ing.saltG / baseAmount : 0.0,
+    );
+  }
+
+  void updateAmount(double? amount) {
+    final safeAmount = (amount != null && amount > 0) ? amount : 0.0;
+    ingredient = ingredient.copyWith(
+      amountGrams: safeAmount,
+      kcal: kcalPerUnit * safeAmount,
+      proteinG: proteinPerUnit * safeAmount,
+      carbsG: carbsPerUnit * safeAmount,
+      sugarsG: sugarsPerUnit * safeAmount,
+      fatG: fatPerUnit * safeAmount,
+      saturatedFatG: saturatedFatPerUnit * safeAmount,
+      fibersG: fibersPerUnit * safeAmount,
+      saltG: saltPerUnit * safeAmount,
+    );
+  }
+
+  void dispose() {
+    amountController.dispose();
+  }
+
+  static String _formatEditableNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toStringAsFixed(1).replaceAll('.', ',');
+  }
+}
+
+/// Form screen for creating or editing a custom recipe/meal (`CustomMeal`).
 class CustomMealScreen extends StatefulWidget {
+  final DateTime? selectedDate;
   final CustomMeal? editingMeal;
   final UserDatabase? userDatabase;
+  final FoodDatabase? foodDatabase;
   final FoodSearchService? foodSearchService;
+  final DiaryEntryService? diaryEntryService;
   final bool embedded;
+  final bool openedFromSaved;
+  final bool returnEntryOnSave;
 
-  /// Volitelný callback po uložení receptu.
+  /// Optional callback invoked after saving a recipe.
   final ValueChanged<CustomMeal>? onMealSaved;
 
   const CustomMealScreen({
     super.key,
+    this.selectedDate,
     this.editingMeal,
     this.userDatabase,
+    this.foodDatabase,
     this.foodSearchService,
+    this.diaryEntryService,
     this.embedded = false,
+    this.openedFromSaved = false,
+    this.returnEntryOnSave = false,
     this.onMealSaved,
   });
 
@@ -34,22 +185,28 @@ class CustomMealScreen extends StatefulWidget {
 }
 
 class _CustomMealScreenState extends State<CustomMealScreen> {
-  static const int _recentMealsLimit = 5;
-
   UserDatabase get _db => widget.userDatabase ?? UserDatabase.instance;
+  FoodDatabase get _foodDb => widget.foodDatabase ?? FoodDatabase.instance;
   FoodSearchService get _searchService =>
       widget.foodSearchService ?? FoodSearchService();
 
   final _formKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _searchController = TextEditingController();
 
   CustomMeal? _editingMeal;
-  List<CustomMealIngredient> _ingredients = [];
+  String _unit = 'g';
+  List<_MealIngredientDraft> _drafts = [];
+  bool _isLoadingIngredients = false;
   bool _isSaving = false;
-  bool _isLoadingList = true;
-  List<CustomMeal> _savedMeals = [];
-  Map<int, List<CustomMealIngredient>> _savedMealsIngredients = {};
+  String? _errorMessage;
+
+  static final List<TextInputFormatter> _amountFormatters = [
+    DecimalNumberInputFormatter(
+      maxIntegerDigits: 5,
+      maxFractionDigits: 2,
+      allowDecimalComma: true,
+    ),
+  ];
 
   @override
   void initState() {
@@ -57,62 +214,130 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
     _editingMeal = widget.editingMeal;
     if (_editingMeal != null) {
       _nameController.text = _editingMeal!.name;
+      _unit = _editingMeal!.unit == 'ml' ? 'ml' : 'g';
       _loadEditingIngredients(_editingMeal!);
     }
-    _loadSavedMeals();
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _searchController.dispose();
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _loadEditingIngredients(CustomMeal meal) async {
     if (meal.id == null) return;
-    final items = await _db.getMealIngredients(meal.id!);
-    if (!mounted) return;
-    setState(() {
-      _ingredients = items;
-    });
-  }
-
-  Future<void> _loadSavedMeals([String query = '']) async {
-    setState(() => _isLoadingList = true);
+    setState(() => _isLoadingIngredients = true);
     try {
-      final trimmed = query.trim().toLowerCase();
-      final allMeals = await _db.getAllCustomMeals();
-      final meals = trimmed.isEmpty
-          ? allMeals
-          : allMeals
-              .where((m) => m.name.toLowerCase().contains(trimmed))
-              .toList();
-
-      final Map<int, List<CustomMealIngredient>> ingredientsMap = {};
-      for (final meal in meals) {
-        if (meal.id != null) {
-          ingredientsMap[meal.id!] = await _db.getMealIngredients(meal.id!);
+      final items = await _db.getMealIngredients(meal.id!);
+      final loadedDrafts =
+          items.map(_MealIngredientDraft.fromIngredient).toList();
+      await _detectIngredientChanges(loadedDrafts);
+      if (!mounted) {
+        for (final draft in loadedDrafts) {
+          draft.dispose();
         }
+        return;
       }
-
-      if (!mounted) return;
+      for (final draft in _drafts) {
+        draft.dispose();
+      }
       setState(() {
-        _savedMeals = meals;
-        _savedMealsIngredients = ingredientsMap;
-        _isLoadingList = false;
+        _drafts = loadedDrafts;
+        _isLoadingIngredients = false;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoadingList = false);
+      setState(() => _isLoadingIngredients = false);
+    }
+  }
+
+  Future<void> _detectIngredientChanges(
+    List<_MealIngredientDraft> drafts,
+  ) async {
+    if (drafts.isEmpty) return;
+
+    final customIds = drafts
+        .map((d) => d.ingredient.customFoodId)
+        .whereType<int>()
+        .toSet();
+    final catalogIds = drafts
+        .where((d) => d.ingredient.customFoodId == null)
+        .map((d) => d.ingredient.foodId)
+        .whereType<int>()
+        .where((id) => id > 0)
+        .toSet();
+
+    final customFoodsById = <int, CustomFood>{};
+    final catalogFoodsById = <int, Food>{};
+
+    await Future.wait([
+      for (final id in customIds)
+        () async {
+          try {
+            final item = await _db.getCustomFoodById(id);
+            if (item != null) customFoodsById[id] = item;
+          } catch (_) {}
+        }(),
+      for (final id in catalogIds)
+        () async {
+          try {
+            final item = await _foodDb.getFoodById(id);
+            if (item != null) catalogFoodsById[id] = item;
+          } catch (_) {}
+        }(),
+    ]);
+
+    for (final draft in drafts) {
+      final ing = draft.ingredient;
+      if (ing.customFoodId != null) {
+        final custom = customFoodsById[ing.customFoodId!];
+        if (custom == null) {
+          draft.latestSource = null;
+          draft.hasSourceChanged = false;
+          draft.isSourceMissing = true;
+        } else {
+          final latest = custom.toFoodSearchResult();
+          draft.latestSource = latest;
+          draft.hasSourceChanged = draft.differsFromSource(latest);
+          draft.isSourceMissing = false;
+        }
+      } else if (ing.foodId != null && ing.foodId! > 0) {
+        final food = catalogFoodsById[ing.foodId!];
+        if (food != null) {
+          if (!food.isActive) {
+            draft.latestSource = null;
+            draft.hasSourceChanged = false;
+            draft.isSourceMissing = true;
+          } else {
+            final latest = food.toFoodSearchResult();
+            draft.latestSource = latest;
+            draft.hasSourceChanged = draft.differsFromSource(latest);
+            draft.isSourceMissing = false;
+          }
+        }
+      } else {
+        // CustomFood deleted with ON DELETE SET NULL on custom_food_id.
+        draft.latestSource = null;
+        draft.hasSourceChanged = false;
+        draft.isSourceMissing = true;
+      }
     }
   }
 
   void _resetForm() {
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
     setState(() {
       _editingMeal = null;
+      _unit = 'g';
+      _errorMessage = null;
       _nameController.clear();
-      _ingredients = [];
+      _drafts = [];
     });
   }
 
@@ -123,29 +348,56 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
     return value.toStringAsFixed(1).replaceAll('.', ',');
   }
 
-  double get _totalWeightG =>
-      _ingredients.fold(0.0, (sum, item) => sum + item.amountGrams);
+  double get _totalWeight =>
+      _drafts.fold(0.0, (sum, d) => sum + d.ingredient.amountGrams);
 
   double get _totalKcal =>
-      _ingredients.fold(0.0, (sum, item) => sum + item.kcal);
+      _drafts.fold(0.0, (sum, d) => sum + d.ingredient.kcal);
 
   double get _totalProteinG =>
-      _ingredients.fold(0.0, (sum, item) => sum + item.proteinG);
+      _drafts.fold(0.0, (sum, d) => sum + d.ingredient.proteinG);
 
   double get _totalCarbsG =>
-      _ingredients.fold(0.0, (sum, item) => sum + item.carbsG);
+      _drafts.fold(0.0, (sum, d) => sum + d.ingredient.carbsG);
 
   double get _totalFatG =>
-      _ingredients.fold(0.0, (sum, item) => sum + item.fatG);
+      _drafts.fold(0.0, (sum, d) => sum + d.ingredient.fatG);
+
+  Future<void> _openSavedItems() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (widget.openedFromSaved && Navigator.canPop(context)) {
+      Navigator.pop(context);
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SavedCustomItemsScreen(
+          selectedDate: widget.selectedDate,
+          userDatabase: widget.userDatabase,
+          foodSearchService: widget.foodSearchService,
+          diaryEntryService: widget.diaryEntryService,
+        ),
+      ),
+    );
+    if (!mounted || _drafts.isEmpty) return;
+    await _detectIngredientChanges(_drafts);
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   Future<void> _openAddIngredientSheet() async {
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     final newIngredient = await showModalBottomSheet<CustomMealIngredient>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      isDismissible: true,
+      enableDrag: true,
+      backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.pill)),
       ),
       builder: (_) => _IngredientPickerSheet(
         searchService: _searchService,
@@ -155,112 +407,109 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
 
     if (newIngredient != null && mounted) {
       setState(() {
-        _ingredients = [..._ingredients, newIngredient];
+        _errorMessage = null;
+        _drafts = [
+          ..._drafts,
+          _MealIngredientDraft.fromIngredient(newIngredient),
+        ];
       });
     }
   }
 
-  Future<void> _editIngredientAmount(int index) async {
-  final ingredient = _ingredients[index];
-
-  final updatedGrams = await showModalBottomSheet<double>(
-    context: context,
-    isScrollControlled: true,
-    builder: (_) => _EditIngredientAmountSheet(
-      foodName: ingredient.foodName,
-      initialGrams: ingredient.amountGrams,
-    ),
-  );
-
-  if (!mounted || updatedGrams == null) return;
-
-  final ratio = ingredient.amountGrams > 0
-      ? updatedGrams / ingredient.amountGrams
-      : 1.0;
-
-  setState(() {
-    _ingredients[index] = CustomMealIngredient(
-      mealId: ingredient.mealId,
-      foodId: ingredient.foodId,
-      customFoodId: ingredient.customFoodId,
-      foodName: ingredient.foodName,
-      amountGrams: updatedGrams,
-      kcal: ingredient.kcal * ratio,
-      proteinG: ingredient.proteinG * ratio,
-      carbsG: ingredient.carbsG * ratio,
-      fatG: ingredient.fatG * ratio,
-    );
-  });
-}
-
-  void _removeIngredient(int index) {
+  void _onIngredientAmountChanged(int index, String raw) {
+    final parsed = CustomFood.parseNullableNumber(raw);
     setState(() {
-      final copy = [..._ingredients];
-      copy.removeAt(index);
-      _ingredients = copy;
+      _errorMessage = null;
+      _drafts[index].updateAmount(parsed);
     });
   }
 
-  Future<void> _saveMeal() async {
+  void _removeDraft(_MealIngredientDraft draft) {
+    final idx = _drafts.indexOf(draft);
+    if (idx == -1) return;
+    setState(() {
+      _errorMessage = null;
+      final copy = [..._drafts];
+      copy.removeAt(idx);
+      _drafts = copy;
+    });
+    draft.dispose();
+  }
+
+  Future<void> _saveMeal({bool logToDiaryAfterSave = false}) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _errorMessage = null);
+
     final isFormValid = _formKey.currentState?.validate() ?? false;
     if (!isFormValid) return;
 
-    if (_ingredients.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text('Přidejte do receptu alespoň jednu potravinu.'),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+    if (_drafts.length < 2) {
+      setState(() {
+        _errorMessage = 'Recept musí obsahovat alespoň 2 potraviny';
+      });
       return;
+    }
+
+    for (final draft in _drafts) {
+      final parsed = CustomFood.parseNullableNumber(draft.amountController.text);
+      if (parsed == null || parsed <= 0 || !parsed.isFinite) {
+        setState(() {
+          _errorMessage = 'Zadejte množství větší než 0 u všech surovin.';
+        });
+        return;
+      }
     }
 
     setState(() => _isSaving = true);
     try {
       final mealName = _nameController.text.trim();
       final wasEditing = _editingMeal != null;
+      final ingredients = _drafts.map((d) => d.ingredient).toList();
+
+      final draftMeal = CustomMeal.fromIngredients(
+        id: _editingMeal?.id,
+        name: mealName,
+        totalPortions: _editingMeal?.totalPortions ?? 1,
+        unit: _unit,
+        ingredients: ingredients,
+      );
 
       late final CustomMeal savedMeal;
-      if (_editingMeal == null) {
-        final newMeal = CustomMeal(
-          name: mealName,
-          totalPortions: 1,
-        );
-        final newId = await _db.insertCustomMeal(newMeal, _ingredients);
-        savedMeal = CustomMeal(
-          id: newId,
-          name: mealName,
-          totalPortions: 1,
-        );
+      if (!wasEditing) {
+        final newId = await _db.insertCustomMeal(draftMeal, ingredients);
+        savedMeal = draftMeal.copyWith(id: newId);
       } else {
-        savedMeal = CustomMeal(
-          id: _editingMeal!.id,
-          name: mealName,
-          totalPortions: _editingMeal!.totalPortions,
-        );
-        await _db.updateCustomMeal(savedMeal, _ingredients);
+        await _db.updateCustomMeal(draftMeal, ingredients);
+        savedMeal = draftMeal;
       }
 
       widget.onMealSaved?.call(savedMeal);
-      await _loadSavedMeals(_searchController.text);
-
       if (!mounted) return;
-      _resetForm();
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              wasEditing
-                  ? 'Recept „${savedMeal.name}“ byl upraven.'
-                  : 'Recept „${savedMeal.name}“ byl uložen.',
-            ),
-            backgroundColor: AppColors.green,
-          ),
-        );
+      final message = wasEditing
+          ? 'Recept „${savedMeal.name}“ byl upraven.'
+          : 'Recept „${savedMeal.name}“ byl uložen.';
+
+      if (wasEditing && widget.openedFromSaved && Navigator.canPop(context)) {
+        Navigator.pop(context, message);
+        return;
+      }
+
+      if (!wasEditing) {
+        _resetForm();
+      } else {
+        setState(() => _editingMeal = savedMeal);
+      }
+
+      if (logToDiaryAfterSave && savedMeal.id != null) {
+        await _openMealDetailForDiary(savedMeal);
+        return;
+      }
+
+      showSavedNotification(context, message);
+    } catch (_) {
+      if (!mounted) return;
+      showErrorNotification(context, 'Recept se nepodařilo uložit.');
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -268,16 +517,32 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
     }
   }
 
-  Future<void> _startEditingMeal(CustomMeal meal) async {
+  Future<void> _openMealDetailForDiary(CustomMeal meal) async {
     if (meal.id == null) return;
-    final ingredients = _savedMealsIngredients[meal.id!] ??
-        await _db.getMealIngredients(meal.id!);
-    if (!mounted) return;
-    setState(() {
-      _editingMeal = meal;
-      _nameController.text = meal.name;
-      _ingredients = [...ingredients];
-    });
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final savedEntry = await Navigator.push<DiaryEntry>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FoodDetailScreen(
+          food: meal.toFoodSearchResult(),
+          selectedDate: widget.selectedDate ?? DateTime.now(),
+          diaryEntryService: widget.diaryEntryService,
+        ),
+      ),
+    );
+    if (!mounted || savedEntry == null) return;
+
+    if (widget.returnEntryOnSave && Navigator.canPop(context)) {
+      Navigator.pop(context, savedEntry);
+      return;
+    }
+
+    DiaryActionFlows.redirectToTodayDiaryAfterFoodSave(
+      context,
+      userDatabase: widget.userDatabase,
+      foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
+    );
   }
 
   Future<void> _confirmAndDeleteMeal(CustomMeal meal) async {
@@ -296,7 +561,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+            style: TextButton.styleFrom(foregroundColor: AppColors.deleteRed),
             child: const Text('Smazat'),
           ),
         ],
@@ -306,470 +571,658 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
     if (confirmed != true) return;
 
     await _db.deleteCustomMeal(meal.id!);
-    if (_editingMeal?.id == meal.id) {
-      _resetForm();
-    }
-    await _loadSavedMeals(_searchController.text);
-
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Recept „${meal.name}“ byl smazán.'),
-        ),
-      );
+
+    final message = 'Recept „${meal.name}“ byl smazán.';
+    if (widget.openedFromSaved && Navigator.canPop(context)) {
+      Navigator.pop(context, message);
+      return;
+    }
+
+    _resetForm();
+    showSavedNotification(context, message);
   }
 
   @override
   Widget build(BuildContext context) {
     final isEditing = _editingMeal != null;
-    final content = SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildFormCard(isEditing),
-          const SizedBox(height: 24),
-          _buildSavedMealsSection(),
-        ],
-      ),
-    );
+    final formBody = _buildFormBody();
+    final footer = _buildFooter(isEditing);
 
     if (widget.embedded) {
-      return content;
-    }
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            AppScreenHeader(
-              title: isEditing ? 'Upravit recept' : 'Vlastní recept',
-              showDates: false,
-              onBack: () => Navigator.maybePop(context),
-            ),
-            Expanded(child: content),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFormCard(bool isEditing) {
-    return Form(
-      key: _formKey,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Název receptu *',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              key: const Key('custom_meal_name_field'),
-              controller: _nameController,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                hintText: 'Např. Kuřecí rizoto se zeleninou',
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageHorizontal,
+                  4,
+                  AppSpacing.pageHorizontal,
+                  AppSpacing.pageVertical,
                 ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: formBody,
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Vyplňte název receptu';
-                }
-                return null;
-              },
             ),
-            const SizedBox(height: 18),
-            Row(
+            footer,
+          ],
+        ),
+      );
+    }
+
+    return AppFormScaffold(
+      header: AppScreenHeader(
+        title: isEditing ? 'Upravit recept' : 'Vlastní recept',
+        showDates: false,
+        onBack: () {
+          if (!_isSaving) Navigator.maybePop(context);
+        },
+        trailing: AppHeaderActionPill(
+          key: const Key('custom_meal_saved_button'),
+          label: 'Uložené',
+          icon: Icons.format_list_bulleted,
+          onTap: _openSavedItems,
+        ),
+      ),
+      body: formBody,
+      footer: footer,
+    );
+  }
+
+  Widget _buildFormBody() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Název', style: AppTextStyles.fieldLabel),
+          const SizedBox(height: 4),
+          AppTextField(
+            fieldKey: const Key('custom_meal_name_field'),
+            controller: _nameController,
+            enabled: !_isSaving,
+            textCapitalization: TextCapitalization.sentences,
+            hintText: 'Např. Kuřecí rizoto se zeleninou',
+            constraints: const BoxConstraints(minHeight: 46),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return 'Vyplňte název receptu';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
               children: [
-                Expanded(
+                const Expanded(
                   child: Text(
-                    'Potraviny (${_ingredients.length})',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
+                    'Výsledná jednotka',
+                    style: AppTextStyles.fieldLabel,
                   ),
                 ),
-                FilledButton.tonalIcon(
-                  key: const Key('custom_meal_add_ingredient_button'),
-                  onPressed: _openAddIngredientSheet,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Přidat potravinu'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.foodSoftGreen,
-                    foregroundColor: AppColors.green,
+                const SizedBox(width: AppSpacing.smallGap),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.65,
+                  ),
+                  child: AppUnitPillSwitch(
+                    unit: _unit,
+                    enabled: !_isSaving,
+                    onChanged: (selectedUnit) {
+                      setState(() => _unit = selectedUnit);
+                    },
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            if (_ingredients.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  'Zatím jste nepřidali žádné potraviny.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _ingredients.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final ing = _ingredients[index];
-                  return Material(
-                        color: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: Colors.grey.shade200),
-                    ),
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                      title: Text(
-                        ing.foodName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${_formatNumber(ing.amountGrams)} g  •  '
-                        '${_formatNumber(ing.kcal)} kcal  '
-                        '(B: ${_formatNumber(ing.proteinG)}g, '
-                        'S: ${_formatNumber(ing.carbsG)}g, '
-                        'T: ${_formatNumber(ing.fatG)}g)',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onTap: () => _editIngredientAmount(index),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Upravit množství',
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            onPressed: () => _editIngredientAmount(index),
-                          ),
-                          IconButton(
-                            tooltip: 'Odebrat potravinu',
-                            icon: Icon(
-                              Icons.close,
-                              size: 18,
-                              color: Colors.red.shade700,
-                            ),
-                            onPressed: () => _removeIngredient(index),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            const SizedBox(height: 18),
-            _buildNutritionSummaryCard(),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 52,
-              child: FilledButton(
-                key: const Key('custom_meal_save_button'),
-                onPressed: _isSaving ? null : _saveMeal,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.green,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(isEditing ? 'Uložit změny' : 'Uložit recept'),
-              ),
-            ),
-            if (isEditing && _editingMeal != null) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('custom_meal_cancel_edit_button'),
-                onPressed: _isSaving ? null : _resetForm,
-                icon: const Icon(Icons.close, size: 18),
-                label: const Text('Zrušit úpravy'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('custom_meal_delete_editing_button'),
-                onPressed:
-                    _isSaving ? null : () => _confirmAndDeleteMeal(_editingMeal!),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Smazat recept'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red.shade700,
-                  side: BorderSide(color: Colors.red.shade300),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNutritionSummaryCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.foodSoftGreen,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Celkem za recept (${_formatNumber(_totalWeightG)} g)',
-                  style: TextStyle(
-                    color: AppColors.green,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
+                  'Potraviny (${_drafts.length})',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.darkGreen,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '${_formatNumber(_totalKcal)} kcal',
-                style: TextStyle(
-                  color: AppColors.green,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
+              Material(
+                color: AppColors.lightGreen,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const Key('custom_meal_add_ingredient_button'),
+                  onTap: _isSaving ? null : _openAddIngredientSheet,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add, size: 17, color: AppColors.green),
+                        SizedBox(width: 4),
+                        Text(
+                          'Přidat',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.green,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _macroChip('Bílkoviny', '${_formatNumber(_totalProteinG)} g'),
-              _macroChip('Sacharidy', '${_formatNumber(_totalCarbsG)} g'),
-              _macroChip('Tuky', '${_formatNumber(_totalFatG)} g'),
-            ],
-          ),
+          const SizedBox(height: AppSpacing.smallGap),
+          if (_isLoadingIngredients)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.green),
+              ),
+            )
+          else if (_drafts.isEmpty)
+            AppCard(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Zatím jste nepřidali žádné potraviny.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.bodyMuted,
+              ),
+            )
+          else
+            ListView.separated(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _drafts.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 5),
+              itemBuilder: (context, index) => _buildIngredientRow(index),
+            ),
         ],
       ),
     );
   }
 
-  Widget _macroChip(String label, String value) {
+  Future<void> _showIngredientChangedDialog(int index) async {
+    final draft = _drafts[index];
+    final ing = draft.ingredient;
+    final latest = draft.latestSource;
+    final isMissing = draft.isSourceMissing || latest == null;
+
+    final currentUnit = latest != null && latest.unit == 'ml' ? 'ml' : 'g';
+    final storedKcalPer100 = _formatNumber(draft.kcalPerUnit * 100.0);
+    final currentKcalPer100 =
+        latest != null ? _formatNumber(latest.kcalPer100) : '';
+
+    final shouldUpdate = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: AppColors.background,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.dialog),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: AppColors.deleteSoftRed,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.error_outline,
+                        size: 18,
+                        color: AppColors.errorRed,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.itemGap),
+                    Expanded(
+                      child: Text(
+                        isMissing ? 'Smazaná potravina' : 'Změněná potravina',
+                        style: AppTextStyles.cardTitle,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.itemGap),
+                Text(
+                  isMissing
+                      ? 'Potravina „${ing.foodName}“ byla od přidání do '
+                          'receptu smazána nebo deaktivována. V receptu '
+                          'zůstávají uložené původní hodnoty.'
+                      : 'Potravina „${ing.foodName}“ byla od přidání do '
+                          'receptu upravena.\n\n'
+                          'V receptu: $storedKcalPer100 kcal / 100 ${ing.unit}\n'
+                          'Aktuálně (${latest.name}): $currentKcalPer100 kcal / '
+                          '100 $currentUnit',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppColors.darkGreen,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sectionGap),
+                if (isMissing)
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.green,
+                      foregroundColor: AppColors.white,
+                      elevation: 0,
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.button),
+                      ),
+                    ),
+                    child: const Text('Zavřít'),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(false),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.darkGreen,
+                            minimumSize: const Size.fromHeight(44),
+                          ),
+                          child: const Text('Ponechat'),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.smallGap),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.green,
+                            foregroundColor: AppColors.white,
+                            elevation: 0,
+                            minimumSize: const Size.fromHeight(44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadii.button),
+                            ),
+                          ),
+                          child: const Text('Aktualizovat'),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (shouldUpdate == true && mounted && index < _drafts.length && latest != null) {
+      setState(() {
+        _errorMessage = null;
+        _drafts[index].applySource(latest);
+      });
+    }
+  }
+
+  Widget _buildIngredientRow(int index) {
+    final draft = _drafts[index];
+    final ing = draft.ingredient;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AppSwipeToDelete(
+        dismissKey: ObjectKey(draft),
+        backgroundColor: AppColors.cardBg,
+        onDismissed: () => _removeDraft(draft),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              ing.foodName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.darkGreen,
+                              ),
+                            ),
+                          ),
+                          if (draft.needsWarning) ...[
+                            const SizedBox(width: 2),
+                            InkWell(
+                              key: Key('ingredient_changed_warning_$index'),
+                              onTap: _isSaving
+                                  ? null
+                                  : () => _showIngredientChangedDialog(index),
+                              customBorder: const CircleBorder(),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 2),
+                                child: Icon(
+                                  Icons.error_outline,
+                                  size: 15,
+                                  color: AppColors.errorRed,
+                                  semanticLabel: 'Potravina byla upravena',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 3,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '${_formatNumber(ing.kcal)} kcal',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.green,
+                                ),
+                              ),
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: AppMacroPill.protein(
+                                value: '${_formatNumber(ing.proteinG)} g',
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5.5,
+                                  vertical: 1.5,
+                                ),
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: AppMacroPill.carbs(
+                                value: '${_formatNumber(ing.carbsG)} g',
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5.5,
+                                  vertical: 1.5,
+                                ),
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: AppMacroPill.fat(
+                                value: '${_formatNumber(ing.fatG)} g',
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5.5,
+                                  vertical: 1.5,
+                                ),
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.smallGap),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 78, maxWidth: 94),
+                child: AppTextField(
+                  fieldKey: Key('ingredient_amount_$index'),
+                  controller: draft.amountController,
+                  enabled: !_isSaving,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: false,
+                  ),
+                  inputFormatters: _amountFormatters,
+                  textAlign: TextAlign.right,
+                  hintText: '0',
+                  hintStyle: const TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.hint,
+                  ),
+                  suffixIcon: Padding(
+                    padding: const EdgeInsets.only(left: 4, right: 10),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      child: Text(
+                        ing.unit,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.darkGreen,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  borderRadius: AppRadii.pill,
+                  constraints: const BoxConstraints(minHeight: 30),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  onChanged: (value) =>
+                      _onIngredientAmountChanged(index, value),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryBanner() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+        Container(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageHorizontal,
+            12,
+            AppSpacing.pageHorizontal,
+            12,
+          ),
+          decoration: const BoxDecoration(
+            color: AppColors.lightGreen,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadii.card),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      'Celkem na recept (${_formatNumber(_totalWeight)} $_unit)',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.darkGreen,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.smallGap),
+                  Flexible(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '${_formatNumber(_totalKcal)} kcal',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.green,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AppMacroPill.protein(
+                        label: 'Bílkoviny',
+                        value: '${_formatNumber(_totalProteinG)} g',
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AppMacroPill.carbs(
+                        label: 'Sacharidy',
+                        value: '${_formatNumber(_totalCarbsG)} g',
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AppMacroPill.fat(
+                        label: 'Tuky',
+                        value: '${_formatNumber(_totalFatG)} g',
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        Text(
-          value,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-        ),
+        const Divider(height: 1, thickness: 1, color: AppColors.border),
       ],
     );
   }
 
-  Widget _buildSavedMealsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Moje vlastní recepty',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          key: const Key('custom_meal_search_field'),
-          controller: _searchController,
-          onChanged: _loadSavedMeals,
-          decoration: InputDecoration(
-            hintText: 'Vyhledat vlastní recept...',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _searchController.clear();
-                      _loadSavedMeals();
-                    },
-                  )
-                : null,
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_isLoadingList)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (_savedMeals.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Text(
-              _searchController.text.trim().isEmpty
-                  ? 'Zatím nemáte uložené žádné vlastní recepty.'
-                  : 'Žádný vlastní recept neodpovídá hledání.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600),
-            ),
-          )
-        else
-          Builder(
-            builder: (context) {
-              final isSearching = _searchController.text.trim().isNotEmpty;
-              final sortedMeals = [..._savedMeals]
-                ..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
-              final displayedMeals = isSearching
-                  ? sortedMeals
-                  : sortedMeals.take(_recentMealsLimit).toList();
-              final hiddenCount = sortedMeals.length - displayedMeals.length;
+  Widget _buildFooter(bool isEditing) {
+    final summary = _buildSummaryBanner();
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: displayedMeals.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final meal = displayedMeals[index];
-                      final ingredients =
-                          _savedMealsIngredients[meal.id] ?? const [];
-                      final mealKcal = ingredients.fold<double>(
-                        0.0,
-                        (sum, item) => sum + item.kcal,
-                      );
-                      final mealWeight = ingredients.fold<double>(
-                        0.0,
-                        (sum, item) => sum + item.amountGrams,
-                      );
+    if (isEditing && _editingMeal != null) {
+      return AppActionFooter(
+        topSummary: summary,
+        secondaryButtonKey: const Key('custom_meal_delete_editing_button'),
+        secondaryLabel: 'Smazat recept',
+        secondaryDestructive: true,
+        onSecondaryPressed: () => _confirmAndDeleteMeal(_editingMeal!),
+        primaryButtonKey: const Key('custom_meal_save_button'),
+        primaryLabel: 'Uložit změny',
+        onPrimaryPressed: () => _saveMeal(),
+        loading: _isSaving,
+        errorMessage: _errorMessage,
+      );
+    }
 
-                      return Material(
-                        color: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: Colors.grey.shade200),
-                        ),
-                        child: ListTile(
-                          title: Text(
-                            meal.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            '${ingredients.length} potravin  •  '
-                            '${_formatNumber(mealWeight)} g  •  '
-                            '${_formatNumber(mealKcal)} kcal',
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                          onTap: () => _startEditingMeal(meal),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: Key('edit_custom_meal_${meal.id}'),
-                                tooltip: 'Upravit',
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: () => _startEditingMeal(meal),
-                              ),
-                              IconButton(
-                                key: Key('delete_custom_meal_${meal.id}'),
-                                tooltip: 'Smazat',
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.red.shade700,
-                                ),
-                                onPressed: () => _confirmAndDeleteMeal(meal),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  if (!isSearching && hiddenCount > 0) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      'Zobrazeno posledních ${displayedMeals.length} z ${sortedMeals.length} receptů. Další najdete vyhledáváním.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-      ],
+    return AppActionFooter(
+      topSummary: summary,
+      secondaryButtonKey: const Key('custom_meal_save_and_log_button'),
+      secondaryLabel: 'Uložit a zapsat do deníku',
+      onSecondaryPressed: () => _saveMeal(logToDiaryAfterSave: true),
+      primaryButtonKey: const Key('custom_meal_save_button'),
+      primaryLabel: 'Uložit recept',
+      onPrimaryPressed: () => _saveMeal(),
+      loading: _isSaving,
+      errorMessage: _errorMessage,
     );
   }
 }
@@ -812,22 +1265,183 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
   }
 
   void _onQueryChanged(String value) {
+    if (_selectedFood != null) {
+      setState(() => _selectedFood = null);
+    }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 150), () {
       _search(value);
     });
   }
 
+  void _deselectFood() {
+    FocusScope.of(context).unfocus();
+    if (_selectedFood == null) return;
+    setState(() {
+      _selectedFood = null;
+    });
+  }
+
+  String _formatPickerKcal(double kcal) {
+    if (kcal == kcal.roundToDouble()) {
+      return kcal.toInt().toString();
+    }
+    return kcal.toStringAsFixed(1).replaceAll('.', ',');
+  }
+
+  Widget _buildPickerFoodRow(
+    FoodSearchResult food, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          key: selected ? const Key('picker_selected_food_card') : null,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.lightGreen : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.green : Colors.transparent,
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      food.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.darkGreen,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${_formatPickerKcal(food.kcalPer100)} kcal',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.green,
+                          ),
+                        ),
+                        Text(
+                          ' / 100 ${food.unit}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                        if (food.source == FoodSource.custom)
+                          const Text(
+                            '  •  Vlastní',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (selected)
+                const SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: Icon(
+                    Icons.check_circle,
+                    color: AppColors.green,
+                    size: 24,
+                  ),
+                )
+              else
+                const AppSearchResultChevron(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectedFoodArea(double viewInsetsBottom) {
+    final card = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.pageHorizontal - 12,
+      ),
+      child: _buildPickerFoodRow(
+        _selectedFood!,
+        selected: true,
+        onTap: () {},
+      ),
+    );
+
+    if (viewInsetsBottom > 0) {
+      return Flexible(
+        fit: FlexFit.loose,
+        child: ClipRect(
+          child: GestureDetector(
+            key: const Key('picker_empty_tap_area'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _deselectFood,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  card,
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Expanded(
+      child: ClipRect(
+        child: GestureDetector(
+          key: const Key('picker_empty_tap_area'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _deselectFood,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(
+              child: card,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _search(String query) async {
     setState(() => _loading = true);
     try {
-      final items = await widget.searchService.searchByName(
+      final items = await widget.searchService.searchIngredients(
         query.trim(),
         limit: 40,
       );
       if (!mounted) return;
       setState(() {
-        _results = items;
+        _results =
+            items.where((item) => item.source != FoodSource.meal).toList();
         _loading = false;
       });
     } catch (_) {
@@ -839,24 +1453,25 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
   Future<void> _scanEan() async {
     final scanned = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => const EanScannerScreen()),
+      MaterialPageRoute(
+        builder: (_) => const EanScannerScreen(returnEanOnly: true),
+      ),
     );
     if (scanned == null || scanned.trim().isEmpty || !mounted) return;
 
     final matches = await widget.searchService.searchByEan(scanned.trim());
+    final foodMatches =
+        matches.where((item) => item.source != FoodSource.meal).toList();
     if (!mounted) return;
-    if (matches.isNotEmpty) {
+    if (foodMatches.isNotEmpty) {
       setState(() {
-        _selectedFood = matches.first;
+        _selectedFood = foodMatches.first;
       });
     } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Potravina s tímto EAN kódem nebyla nalezena.'),
-          ),
-        );
+      showErrorNotification(
+        context,
+        'Potravina s tímto EAN kódem nebyla nalezena.',
+      );
     }
   }
 
@@ -880,10 +1495,15 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
       customFoodId: food.source == FoodSource.custom ? food.id : null,
       foodName: food.name,
       amountGrams: amount,
+      unit: food.unit == 'ml' ? 'ml' : 'g',
       kcal: nutrition['kcal']!,
       proteinG: nutrition['protein_g']!,
       carbsG: nutrition['carbs_g']!,
+      sugarsG: nutrition['sugars_g'] ?? 0.0,
       fatG: nutrition['fat_g']!,
+      saturatedFatG: nutrition['saturated_fat_g'] ?? 0.0,
+      fibersG: nutrition['fibers_g'] ?? 0.0,
+      saltG: nutrition['salt_g'] ?? 0.0,
     );
 
     Navigator.pop(context, ingredient);
@@ -891,244 +1511,247 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final media = MediaQuery.of(context);
+    final viewInsetsBottom = media.viewInsets.bottom;
+    final availableHeight = media.size.height - viewInsetsBottom;
+    final maxSheetHeight = viewInsetsBottom > 0
+        ? (availableHeight * 0.90).clamp(220.0, 480.0)
+        : (availableHeight * 0.68).clamp(220.0, 480.0);
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.72,
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxSheetHeight),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Přidat potravinu do receptu',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                  ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _selectedFood != null
+                  ? _deselectFood
+                  : () => FocusScope.of(context).unfocus(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageHorizontal,
+                  10,
+                  AppSpacing.pageHorizontal,
+                  10,
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _queryController,
-              onChanged: _onQueryChanged,
-              decoration: InputDecoration(
-                hintText: 'Hledat potravinu v databázi nebo vlastních...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  tooltip: 'Skenovat EAN',
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: _scanEan,
-                ),
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Přidat potravinu do receptu',
+                      style: AppTextStyles.sectionTitle,
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _results.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Žádné potraviny nenalezeny.',
-                            style: TextStyle(color: Colors.grey.shade600),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.pageHorizontal,
+              ),
+              child: AppSearchBar(
+                controller: _queryController,
+                hintText: 'Vyhledat jídlo...',
+                onChanged: _onQueryChanged,
+                onClear: () {
+                  _queryController.clear();
+                  if (_selectedFood != null) {
+                    setState(() => _selectedFood = null);
+                  }
+                  _search('');
+                },
+                trailing: AppEanScanButton(
+                  onTap: _scanEan,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.smallGap),
+            if (!_loading && _selectedFood != null)
+              _buildSelectedFoodArea(viewInsetsBottom)
+            else
+              Expanded(
+                child: ClipRect(
+                  child: _loading
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.green,
                           ),
                         )
-                      : ListView.separated(
-                          itemCount: _results.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final item = _results[index];
-                            final isSelected = _selectedFood?.id == item.id &&
-                                _selectedFood?.source == item.source;
-                            return ListTile(
-                              selected: isSelected,
-                              selectedTileColor: AppColors.foodSoftGreen,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              title: Text(
-                                item.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                      : _results.isEmpty
+                          ? GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => FocusScope.of(context).unfocus(),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.pageHorizontal,
+                                ),
+                                child: AppSearchStatusView(
+                                  icon: Icons.search_off,
+                                  title: 'Žádné potraviny nenalezeny.',
                                 ),
                               ),
-                              subtitle: Text(
-                                '${item.kcalPer100.toStringAsFixed(0)} kcal / 100 ${item.unit}'
-                                '${item.source == FoodSource.custom ? '  •  Vlastní' : ''}',
+                            )
+                          : ListView.separated(
+                              padding: EdgeInsets.fromLTRB(
+                                AppSpacing.pageHorizontal - 12,
+                                0,
+                                AppSpacing.pageHorizontal - 12,
+                                media.padding.bottom + 14,
                               ),
-                              trailing: isSelected
-                                  ? Icon(
-                                      Icons.check_circle,
-                                      color: AppColors.green,
-                                    )
-                                  : null,
-                              onTap: () {
-                                setState(() {
-                                  _selectedFood = item;
-                                });
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              itemCount: _results.length,
+                              separatorBuilder: (_, _) => const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 12),
+                                child: Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: AppColors.border,
+                                ),
+                              ),
+                              itemBuilder: (context, index) {
+                                final item = _results[index];
+                                return _buildPickerFoodRow(
+                                  item,
+                                  selected: false,
+                                  onTap: () {
+                                    FocusScope.of(context).unfocus();
+                                    setState(() {
+                                      _selectedFood = item;
+                                    });
+                                  },
+                                );
                               },
-                            );
-                          },
-                        ),
-            ),
-            if (_selectedFood != null) ...[
-              const Divider(height: 16),
-              ListenableBuilder(
-                listenable: _amountController,
-                builder: (context, _) {
-                  final amount = _parsedAmount;
-                  final previewKcal = amount != null
-                      ? (_selectedFood!.kcalPer100 * amount / 100.0)
-                          .toStringAsFixed(0)
-                      : '–';
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _amountController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            TextInputFormatter.withFunction((oldValue, newValue) {
-                              final text = newValue.text;
-                              if (text.isEmpty ||
-                                  RegExp(r'^\d*([.,]\d{0,2})?$').hasMatch(text)) {
-                                return newValue;
-                              }
-                              return oldValue;
-                            }),
-                          ],
-                          decoration: InputDecoration(
-                            labelText:
-                                'Množství (${_selectedFood!.unit}) • $previewKcal kcal',
-                            suffixText: _selectedFood!.unit,
-                            filled: true,
-                            fillColor: AppColors.background,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
                             ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          onPressed: amount != null ? _confirmSelection : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.green,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text('Přidat'),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+                ),
               ),
-            ],
+            if (_selectedFood != null)
+              Container(
+                key: const Key('picker_amount_panel'),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  border: const Border(
+                    top: BorderSide(color: AppColors.border, width: 1.5),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.darkGreen.withValues(alpha: 0.08),
+                      blurRadius: 8,
+                      offset: const Offset(0, -3),
+                    ),
+                  ],
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.pageHorizontal,
+                      12,
+                      AppSpacing.pageHorizontal,
+                      14,
+                    ),
+                    child: ListenableBuilder(
+                      listenable: _amountController,
+                      builder: (context, _) {
+                        final amount = _parsedAmount;
+                        final previewKcal = amount != null
+                            ? (_selectedFood!.kcalPer100 * amount / 100.0)
+                                .toStringAsFixed(0)
+                            : '–';
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Množství (${_selectedFood!.unit}) • $previewKcal kcal',
+                                    style: AppTextStyles.caption,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  AppTextField(
+                                    controller: _amountController,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    inputFormatters: [
+                                      DecimalNumberInputFormatter(
+                                        maxIntegerDigits: 5,
+                                        maxFractionDigits: 2,
+                                        allowDecimalComma: true,
+                                      ),
+                                    ],
+                                    constraints:
+                                        const BoxConstraints(minHeight: 42),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                    suffixIcon: Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 4,
+                                        right: 12,
+                                      ),
+                                      child: Text(
+                                        _selectedFood!.unit,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          color: AppColors.darkGreen,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.itemGap),
+                            SizedBox(
+                              height: 42,
+                              child: ElevatedButton(
+                                onPressed:
+                                    amount != null ? _confirmSelection : null,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.green,
+                                  foregroundColor: AppColors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadii.button),
+                                  ),
+                                ),
+                                child: const Text('Přidat'),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _EditIngredientAmountSheet extends StatefulWidget {
-  final String foodName;
-  final double initialGrams;
-
-  const _EditIngredientAmountSheet({
-    required this.foodName,
-    required this.initialGrams,
-  });
-
-  @override
-  State<_EditIngredientAmountSheet> createState() =>
-      _EditIngredientAmountSheetState();
-}
-
-class _EditIngredientAmountSheetState extends State<_EditIngredientAmountSheet> {
-  late final TextEditingController _controller;
-  String? _errorText;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(
-      text: widget.initialGrams % 1 == 0
-          ? widget.initialGrams.toInt().toString()
-          : widget.initialGrams.toString(),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final parsed = double.tryParse(_controller.text.trim().replaceAll(',', '.'));
-    if (parsed == null || parsed <= 0) {
-      setState(() => _errorText = 'Zadejte platnou gramáž větší než 0');
-      return;
-    }
-    // Odstraní fokus před zavřením routy, aby nezůstala viset závislost na Overlay
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).pop(parsed);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.foodName,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Množství (g)',
-              errorText: _errorText,
-            ),
-            onSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _submit,
-            child: const Text('Uložit'),
-          ),
-        ],
       ),
     );
   }

@@ -10,6 +10,7 @@ import 'package:calculate/services/food_search_service.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/app_screen_header.dart';
 import 'package:calculate/widgets/app_theme.dart';
+import 'package:calculate/widgets/app_tokens.dart';
 import 'package:calculate/widgets/bottom_navigation.dart';
 import 'package:calculate/widgets/primitives/app_card.dart';
 import 'package:calculate/widgets/primitives/app_controls.dart';
@@ -498,9 +499,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Empty query prompt
+    // 1. Empty query prompt & pill switcher formatting
     expect(find.byType(AppSearchBar), findsOneWidget);
     expect(find.text('Začněte psát název aktivity.'), findsOneWidget);
+    final tabsWidget =
+        tester.widget<AppSegmentedTabs>(find.byType(AppSegmentedTabs));
+    expect(tabsWidget.trackRadius, AppRadii.pill);
+    expect(tabsWidget.tabRadius, AppRadii.banner);
     final tabsRect = tester.getRect(find.byType(AppSegmentedTabs));
     final searchRect = tester.getRect(find.byType(AppSearchBar));
 
@@ -512,12 +517,14 @@ void main() {
     expect(find.text('Nebyla nalezena žádná aktivita.'), findsOneWidget);
     expect(find.text('Zkuste upravit hledaný výraz.'), findsOneWidget);
 
-    // 3. Typing matching query shows formatted count + divider tile with chevron badge
+    // 3. Typing matching query shows formatted count + divider tile with chevron badge & amber kcal
     await tester.enterText(find.byType(TextField), 'Běh');
     await tester.pumpAndSettle();
     expect(find.text('Nalezené aktivity '), findsOneWidget);
     expect(find.text('(1 výsledek)'), findsOneWidget);
     expect(find.text('Běh'), findsAtLeastNWidgets(1));
+    final kcalText = tester.widget<Text>(find.textContaining(' kcal').last);
+    expect(kcalText.style?.color, AppColors.activityAmber);
     expect(find.text(' / 30 min'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
 

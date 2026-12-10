@@ -40,12 +40,17 @@ class AppScreenHeader extends StatelessWidget {
   /// Optional custom back callback; defaults to [Navigator.maybePop].
   final VoidCallback? onBack;
 
+  /// Optional widget rendered on the right side of the header (e.g., an
+  /// [AppHeaderActionPill]). Overrides [showDates] when provided.
+  final Widget? trailing;
+
   const AppScreenHeader({
     super.key,
     required this.title,
     this.createdAt,
     this.showDates = true,
     this.onBack,
+    this.trailing,
   });
 
   static const _months = [
@@ -105,7 +110,9 @@ class AppScreenHeader extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  if (showDates)
+                  if (trailing != null)
+                    trailing!
+                  else if (showDates)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 140),
                       child: FittedBox(
@@ -177,6 +184,52 @@ class AppScreenHeader extends StatelessWidget {
             style: _datePillTextStyle,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Pill-shaped action button for the trailing slot of [AppScreenHeader].
+class AppHeaderActionPill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  const AppHeaderActionPill({
+    super.key,
+    required this.label,
+    required this.icon,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.lightGreen,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: AppColors.green),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.darkGreen,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

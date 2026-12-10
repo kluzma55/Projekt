@@ -780,6 +780,7 @@ class _LegendDot extends StatelessWidget {
             height: MediaQuery.textScalerOf(context).scale(16.0),
             child: Align(
               alignment: Alignment.centerLeft,
+              widthFactor: 1.0,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -797,7 +798,7 @@ class _LegendDot extends StatelessWidget {
           ),
         ),
         if (trailing != null) ...[
-          const SizedBox(width: 4),
+          const SizedBox(width: 2),
           trailing!,
         ],
       ],
@@ -847,9 +848,9 @@ class _MacroBar extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: '$label ',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.darkGreen,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: overColor,
                       ),
                     ),
                     TextSpan(

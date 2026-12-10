@@ -166,6 +166,12 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
           if (!_saving) Navigator.maybePop(context);
         },
       ),
+      bodyPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.pageHorizontal,
+        AppSpacing.smallGap,
+        AppSpacing.pageHorizontal,
+        AppSpacing.pageVertical,
+      ),
       body: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -177,6 +183,12 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                 tabs: const ['Ze seznamu', 'Vlastní aktivita'],
                 selectedIndex: 1,
                 enabled: !_saving,
+                trackRadius: AppRadii.pill,
+                tabRadius: AppRadii.banner,
+                tabPadding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 12,
+                ),
                 onChanged: (index) {
                   if (index == 0) widget.onCatalogActivity?.call();
                 },

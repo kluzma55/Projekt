@@ -43,9 +43,9 @@ class FoodSearchService {
   // Public API
   // ---------------------------------------------------------------------------
 
-  /// Searches [query] in both catalog and custom foods at once.
+  /// Searches [query] in catalog foods, custom foods, and custom meals at once.
   ///
-  /// Custom foods are sorted first (searched first).
+  /// Custom foods and custom meals are sorted before catalog foods.
   /// If [query] is empty, returns all records (respecting [limit]).
   ///
   /// IMPORTANT FOR DEVELOPERS / AGENTS:
@@ -57,7 +57,21 @@ class FoodSearchService {
     int? limit,
   }) async {
     if (limit != null && limit <= 0) return [];
-    final sources = await _buildNameSources(limit: limit);
+    final sources = await _buildNameSources(limit: limit, includeMeals: true);
+    return _searchService.search<FoodSearchResult>(
+      query,
+      sources,
+      limit: limit,
+    );
+  }
+
+  /// Searches [query] only in catalog and custom foods (excluding recipes).
+  Future<List<FoodSearchResult>> searchIngredients(
+    String query, {
+    int? limit,
+  }) async {
+    if (limit != null && limit <= 0) return [];
+    final sources = await _buildNameSources(limit: limit, includeMeals: false);
     return _searchService.search<FoodSearchResult>(
       query,
       sources,
@@ -80,6 +94,16 @@ class FoodSearchService {
     int? limit,
   }) async {
     final source = await _buildCustomSource(limit: limit);
+    return _searchService.searchSingle<FoodSearchResult>(query, source);
+  }
+
+  /// Searches only in custom recipes/meals (app.db → CustomMeal).
+  Future<List<FoodSearchResult>> searchCustomMeals(
+    String query, {
+    int? limit,
+  }) async {
+    final source = await _buildCustomMealSource(limit: limit);
+    if (source == null) return [];
     return _searchService.searchSingle<FoodSearchResult>(query, source);
   }
 
@@ -125,7 +149,7 @@ class FoodSearchService {
     return SearchSource<FoodSearchResult>(
       database: db,
       tableName: 'Food',
-      searchColumns: const ['name'],
+      searchColumns: const ['name', 'ean'],
       additionalWhere: 'is_active = 1',
       orderBy: 'is_used DESC, name ASC',
       limit: limit,
@@ -140,18 +164,40 @@ class FoodSearchService {
     return SearchSource<FoodSearchResult>(
       database: db,
       tableName: 'CustomFood',
-      searchColumns: const ['name'],
+      searchColumns: const ['name', 'ean'],
       orderBy: 'name ASC',
       limit: limit,
       fromRow: (row) => _rowToResult(row, FoodSource.custom),
     );
   }
 
-  Future<List<SearchSource<FoodSearchResult>>> _buildNameSources({
+  Future<SearchSource<FoodSearchResult>?> _buildCustomMealSource({
     int? limit,
   }) async {
+    final db = await _userDb.database;
+    final tables = await db.rawQuery(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'CustomMeal' LIMIT 1",
+    );
+    if (tables.isEmpty) return null;
+    return SearchSource<FoodSearchResult>(
+      database: db,
+      tableName: 'CustomMeal',
+      searchColumns: const ['name'],
+      orderBy: 'name ASC',
+      limit: limit,
+      fromRow: (row) => _rowToResult(row, FoodSource.meal),
+    );
+  }
+
+  Future<List<SearchSource<FoodSearchResult>>> _buildNameSources({
+    int? limit,
+    bool includeMeals = true,
+  }) async {
+    final mealSource =
+        includeMeals ? await _buildCustomMealSource(limit: limit) : null;
     return [
       await _buildCustomSource(limit: limit),
+      ?mealSource,
       await _buildCatalogSource(limit: limit),
     ];
   }

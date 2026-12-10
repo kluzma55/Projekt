@@ -19,9 +19,30 @@ enum _GoalField {
     20000,
     fractionDigits: 0,
   ),
-  protein('Bílkoviny', 'g', '120', 0, 2000),
-  carbs('Sacharidy', 'g', '225', 0, 2000),
-  fat('Tuky', 'g', '65', 0, 2000);
+  protein(
+    'Bílkoviny',
+    'g',
+    '120',
+    0,
+    2000,
+    labelColor: AppColors.macroProteinOver,
+  ),
+  carbs(
+    'Sacharidy',
+    'g',
+    '225',
+    0,
+    2000,
+    labelColor: AppColors.macroCarbsOver,
+  ),
+  fat(
+    'Tuky',
+    'g',
+    '65',
+    0,
+    2000,
+    labelColor: AppColors.macroFatOver,
+  );
 
   const _GoalField(
     this.label,
@@ -30,6 +51,7 @@ enum _GoalField {
     this.min,
     this.max, {
     this.fractionDigits = 2,
+    this.labelColor,
   });
 
   final String label;
@@ -38,6 +60,7 @@ enum _GoalField {
   final int min;
   final int max;
   final int fractionDigits;
+  final Color? labelColor;
 }
 
 class EditProfileGoalsDialog extends StatefulWidget {
@@ -293,7 +316,12 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(field.label, style: AppTextStyles.fieldLabel),
+        Text(
+          field.label,
+          style: field.labelColor != null
+              ? AppTextStyles.fieldLabel.copyWith(color: field.labelColor)
+              : AppTextStyles.fieldLabel,
+        ),
         const SizedBox(height: AppSpacing.smallGap),
         AppTextField(
           fieldKey: ValueKey(field.label),

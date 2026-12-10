@@ -477,7 +477,11 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
             IntrinsicHeight(
               child: Row(
                 children: [
-                  _macroColumn('Bílkoviny', _nutrition['protein_g']),
+                  _macroColumn(
+                    'Bílkoviny',
+                    _nutrition['protein_g'],
+                    labelColor: AppColors.macroProteinOver,
+                  ),
                   const VerticalDivider(
                     width: 1,
                     thickness: 1,
@@ -485,7 +489,11 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                     indent: 6,
                     endIndent: 2,
                   ),
-                  _macroColumn('Sacharidy', _nutrition['carbs_g']),
+                  _macroColumn(
+                    'Sacharidy',
+                    _nutrition['carbs_g'],
+                    labelColor: AppColors.macroCarbsOver,
+                  ),
                   const VerticalDivider(
                     width: 1,
                     thickness: 1,
@@ -493,18 +501,34 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                     indent: 6,
                     endIndent: 2,
                   ),
-                  _macroColumn('Tuky', _nutrition['fat_g']),
+                  _macroColumn(
+                    'Tuky',
+                    _nutrition['fat_g'],
+                    labelColor: AppColors.macroFatOver,
+                  ),
                 ],
               ),
             )
           else ...[
-            _detailRow('Bílkoviny', _nutrition['protein_g']),
+            _detailRow(
+              'Bílkoviny',
+              _nutrition['protein_g'],
+              labelColor: AppColors.macroProteinOver,
+            ),
             const Divider(color: AppColors.border, height: 14),
-            _detailRow('Sacharidy', _nutrition['carbs_g']),
+            _detailRow(
+              'Sacharidy',
+              _nutrition['carbs_g'],
+              labelColor: AppColors.macroCarbsOver,
+            ),
             const SizedBox(height: 4),
             _detailRow('z toho cukry', _nutrition['sugars_g'], indented: true),
             const Divider(color: AppColors.border, height: 14),
-            _detailRow('Tuky', _nutrition['fat_g']),
+            _detailRow(
+              'Tuky',
+              _nutrition['fat_g'],
+              labelColor: AppColors.macroFatOver,
+            ),
             const SizedBox(height: 4),
             _detailRow(
               'z toho nasycené mastné kyseliny',
@@ -560,7 +584,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     );
   }
 
-  Widget _macroColumn(String label, double? value) {
+  Widget _macroColumn(String label, double? value, {Color? labelColor}) {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -571,9 +595,11 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
               child: Text(
                 label,
                 maxLines: 1,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: AppColors.muted,
+                  fontWeight:
+                      labelColor != null ? FontWeight.w600 : FontWeight.w400,
+                  color: labelColor ?? AppColors.muted,
                 ),
               ),
             ),
@@ -601,6 +627,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     double? value, {
     bool indented = false,
     int decimals = 1,
+    Color? labelColor,
   }) {
     final text =
         value == null ? '- g' : '${_formatNumber(value, decimals: decimals)} g';
@@ -608,6 +635,13 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
       label: label,
       value: text,
       indented: indented,
+      labelStyle: labelColor != null
+          ? TextStyle(
+              fontSize: 15,
+              color: labelColor,
+              fontWeight: FontWeight.w600,
+            )
+          : null,
     );
   }
 }

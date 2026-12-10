@@ -9,10 +9,21 @@ import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
+import '../widgets/app_tokens.dart';
 import '../widgets/diary_action_flows.dart';
+import '../widgets/primitives/app_card.dart';
+import '../widgets/primitives/app_form_scaffold.dart';
+import '../widgets/primitives/app_labeled_input_row.dart';
+import '../widgets/primitives/app_macro_pill.dart';
+import '../widgets/primitives/app_search_bar.dart';
+import '../widgets/primitives/app_text_field.dart';
+import '../widgets/save_entry_button.dart';
+import '../widgets/saved_notification.dart';
 import 'ean_scanner_screen.dart';
 import 'food_detail_screen.dart';
+import 'saved_custom_items_screen.dart';
 
+/// Form screen for creating or editing a user's custom food item (`CustomFood`).
 class CustomFoodScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final CustomFood? editingFood;
@@ -20,10 +31,11 @@ class CustomFoodScreen extends StatefulWidget {
   final FoodSearchService? foodSearchService;
   final DiaryEntryService? diaryEntryService;
   final bool embedded;
+  final bool openedFromSaved;
   final String? initialEan;
   final bool returnEntryOnSave;
 
-  /// Volitelný callback po uložení (např. při výběru potraviny do receptu).
+  /// Optional callback invoked after saving (e.g., when launched from EAN scan).
   final ValueChanged<CustomFood>? onFoodSaved;
 
   const CustomFoodScreen({
@@ -34,6 +46,7 @@ class CustomFoodScreen extends StatefulWidget {
     this.foodSearchService,
     this.diaryEntryService,
     this.embedded = false,
+    this.openedFromSaved = false,
     this.initialEan,
     this.returnEntryOnSave = false,
     this.onFoodSaved,
@@ -44,8 +57,6 @@ class CustomFoodScreen extends StatefulWidget {
 }
 
 class _CustomFoodScreenState extends State<CustomFoodScreen> {
-  static const int _recentFoodsLimit = 5;
-  
   UserDatabase get _db => widget.userDatabase ?? UserDatabase.instance;
 
   final _formKey = GlobalKey<FormState>();
@@ -60,28 +71,28 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
   late final TextEditingController _saturatedFatController;
   late final TextEditingController _fibersController;
   late final TextEditingController _saltController;
-  final TextEditingController _searchController = TextEditingController();
+
+  late final FocusNode _eanFocusNode;
+  late final FocusNode _kcalFocusNode;
+  late final FocusNode _proteinFocusNode;
+  late final FocusNode _carbsFocusNode;
+  late final FocusNode _sugarsFocusNode;
+  late final FocusNode _fatFocusNode;
+  late final FocusNode _saturatedFatFocusNode;
+  late final FocusNode _fibersFocusNode;
+  late final FocusNode _saltFocusNode;
 
   String _unit = 'g';
   CustomFood? _editingFood;
   bool _isSaving = false;
-  bool _isLoadingList = true;
-  List<CustomFood> _customFoods = [];
+  String? _errorMessage;
 
   static final List<TextInputFormatter> _decimalFormatters = [
-    TextInputFormatter.withFunction((oldValue, newValue) {
-      final text = newValue.text;
-      if (text.isEmpty) return newValue;
-      // Povolí pouze číslice a maximálně jednu desetinnou čárku nebo tečku
-      if (RegExp(r'^\d*([.,]\d{0,2})?$').hasMatch(text)) {
-        return newValue;
-      }
-      return oldValue;
-    }),
-  ];
-
-  static final List<TextInputFormatter> _integerFormatters = [
-    FilteringTextInputFormatter.digitsOnly,
+    DecimalNumberInputFormatter(
+      maxIntegerDigits: 5,
+      maxFractionDigits: 2,
+      allowDecimalComma: true,
+    ),
   ];
 
   @override
@@ -99,12 +110,22 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     _fibersController = TextEditingController();
     _saltController = TextEditingController();
 
+    _eanFocusNode = FocusNode();
+    _kcalFocusNode = FocusNode();
+    _proteinFocusNode = FocusNode();
+    _carbsFocusNode = FocusNode();
+    _sugarsFocusNode = FocusNode();
+    _fatFocusNode = FocusNode();
+    _saturatedFatFocusNode = FocusNode();
+    _fibersFocusNode = FocusNode();
+    _saltFocusNode = FocusNode();
+
     if (_editingFood != null) {
       _fillForm(_editingFood!);
-    } else if (widget.initialEan != null && widget.initialEan!.trim().isNotEmpty) {
+    } else if (widget.initialEan != null &&
+        widget.initialEan!.trim().isNotEmpty) {
       _eanController.text = widget.initialEan!.trim();
     }
-    _loadCustomFoods();
   }
 
   @override
@@ -119,7 +140,15 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     _saturatedFatController.dispose();
     _fibersController.dispose();
     _saltController.dispose();
-    _searchController.dispose();
+    _eanFocusNode.dispose();
+    _kcalFocusNode.dispose();
+    _proteinFocusNode.dispose();
+    _carbsFocusNode.dispose();
+    _sugarsFocusNode.dispose();
+    _fatFocusNode.dispose();
+    _saturatedFatFocusNode.dispose();
+    _fibersFocusNode.dispose();
+    _saltFocusNode.dispose();
     super.dispose();
   }
 
@@ -136,12 +165,11 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     _nameController.text = food.name;
     _eanController.text = food.ean;
     _kcalController.text = _formatNumber(food.kcalPer100);
-    _proteinController.text =
-        food.proteinG == 0 ? '' : _formatNumber(food.proteinG);
-    _carbsController.text = food.carbsG == 0 ? '' : _formatNumber(food.carbsG);
+    _proteinController.text = _formatNumber(food.proteinG);
+    _carbsController.text = _formatNumber(food.carbsG);
     _sugarsController.text =
         food.sugarsG == 0 ? '' : _formatNumber(food.sugarsG);
-    _fatController.text = food.fatG == 0 ? '' : _formatNumber(food.fatG);
+    _fatController.text = _formatNumber(food.fatG);
     _saturatedFatController.text =
         food.saturatedFatG == 0 ? '' : _formatNumber(food.saturatedFatG);
     _fibersController.text =
@@ -153,6 +181,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     setState(() {
       _editingFood = null;
       _unit = 'g';
+      _errorMessage = null;
       _nameController.clear();
       _eanController.clear();
       _kcalController.clear();
@@ -166,25 +195,27 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     });
   }
 
-  Future<void> _loadCustomFoods([String query = '']) async {
-    setState(() => _isLoadingList = true);
-    try {
-      final trimmed = query.trim();
-      final items = trimmed.isEmpty
-          ? await _db.getAllCustomFoods()
-          : await _db.searchCustomFoodsByName(trimmed);
-      if (!mounted) return;
-      setState(() {
-        _customFoods = items;
-        _isLoadingList = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _isLoadingList = false);
+  Future<void> _openSavedItems() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (widget.openedFromSaved && Navigator.canPop(context)) {
+      Navigator.pop(context);
+      return;
     }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SavedCustomItemsScreen(
+          selectedDate: widget.selectedDate,
+          userDatabase: widget.userDatabase,
+          foodSearchService: widget.foodSearchService,
+          diaryEntryService: widget.diaryEntryService,
+        ),
+      ),
+    );
   }
 
-Future<void> _scanEan() async {
+  Future<void> _scanEan() async {
     final scanned = await Navigator.push<String>(
       context,
       MaterialPageRoute(
@@ -198,16 +229,19 @@ Future<void> _scanEan() async {
     }
   }
 
-  CustomFood? _buildFoodFromInputs() {
+  CustomFood _buildFoodFromInputs() {
     final name = _nameController.text.trim();
     final kcal = CustomFood.parseNullableNumber(_kcalController.text);
-    final protein = CustomFood.parseNullableNumber(_proteinController.text) ?? 0.0;
+    final protein =
+        CustomFood.parseNullableNumber(_proteinController.text) ?? 0.0;
     final carbs = CustomFood.parseNullableNumber(_carbsController.text) ?? 0.0;
-    final sugars = CustomFood.parseNullableNumber(_sugarsController.text) ?? 0.0;
+    final sugars =
+        CustomFood.parseNullableNumber(_sugarsController.text) ?? 0.0;
     final fat = CustomFood.parseNullableNumber(_fatController.text) ?? 0.0;
     final satFat =
         CustomFood.parseNullableNumber(_saturatedFatController.text) ?? 0.0;
-    final fibers = CustomFood.parseNullableNumber(_fibersController.text) ?? 0.0;
+    final fibers =
+        CustomFood.parseNullableNumber(_fibersController.text) ?? 0.0;
     final salt = CustomFood.parseNullableNumber(_saltController.text) ?? 0.0;
 
     if (kcal == null) {
@@ -236,15 +270,19 @@ Future<void> _scanEan() async {
   }
 
   Future<void> _saveProduct({bool logToDiaryAfterSave = false}) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _errorMessage = null);
+
     final isFormValid = _formKey.currentState?.validate() ?? false;
     if (!isFormValid) return;
 
     setState(() => _isSaving = true);
     try {
-      final validatedFood = _buildFoodFromInputs()!;
+      final validatedFood = _buildFoodFromInputs();
+      final wasEditing = _editingFood != null;
       CustomFood savedFood;
 
-      if (_editingFood == null) {
+      if (!wasEditing) {
         final newId = await _db.insertCustomFood(validatedFood);
         savedFood = validatedFood.copyWith(id: newId);
       } else {
@@ -253,39 +291,35 @@ Future<void> _scanEan() async {
       }
 
       widget.onFoodSaved?.call(savedFood);
-      await _loadCustomFoods(_searchController.text);
-
       if (!mounted) return;
 
-      final wasEditing = _editingFood != null;
-      _resetForm();
+      final message = wasEditing
+          ? 'Potravina „${savedFood.name}“ byla upravena.'
+          : 'Potravina „${savedFood.name}“ byla uložena.';
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              wasEditing
-                  ? 'Potravina „${savedFood.name}“ byla upravena.'
-                  : 'Potravina „${savedFood.name}“ byla uložena.',
-            ),
-            backgroundColor: AppColors.green,
-          ),
-        );
+      if (wasEditing && widget.openedFromSaved && Navigator.canPop(context)) {
+        Navigator.pop(context, message);
+        return;
+      }
+
+      if (!wasEditing) {
+        _resetForm();
+      } else {
+        setState(() => _editingFood = savedFood);
+      }
 
       if (logToDiaryAfterSave && savedFood.id != null) {
         await _openFoodDetailForDiary(savedFood);
+        return;
       }
+
+      showSavedNotification(context, message);
     } on CustomFoodValidationException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+      setState(() => _errorMessage = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      showErrorNotification(context, 'Potravinu se nepodařilo uložit.');
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -295,6 +329,7 @@ Future<void> _scanEan() async {
 
   Future<void> _openFoodDetailForDiary(CustomFood food) async {
     if (food.id == null) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final result = FoodSearchResult(
       id: food.id!,
       name: food.name,
@@ -352,7 +387,7 @@ Future<void> _scanEan() async {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+            style: TextButton.styleFrom(foregroundColor: AppColors.deleteRed),
             child: const Text('Smazat'),
           ),
         ],
@@ -362,35 +397,35 @@ Future<void> _scanEan() async {
     if (confirmed != true) return;
 
     await _db.deleteCustomFood(food.id!);
-    if (_editingFood?.id == food.id) {
-      _resetForm();
-    }
-    await _loadCustomFoods(_searchController.text);
-
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Potravina „${food.name}“ byla smazána.'),
-        ),
-      );
+
+    final message = 'Potravina „${food.name}“ byla smazána.';
+    if (widget.openedFromSaved && Navigator.canPop(context)) {
+      Navigator.pop(context, message);
+      return;
+    }
+
+    _resetForm();
+    showSavedNotification(context, message);
   }
 
   String? _validateOptionalNonNegative(
     String? raw, {
     required String label,
+    bool required = false,
     String? parentRaw,
     String? parentLabel,
   }) {
     final trimmed = (raw ?? '').trim();
-    if (trimmed.isEmpty) return null; // Nepovinné pole -> uloží se jako 0
+    if (trimmed.isEmpty) {
+      return required ? 'Povinný údaj' : null;
+    }
     final value = CustomFood.parseNullableNumber(trimmed);
     if (value == null || value.isNaN || value.isInfinite) {
       return 'Neplatné číslo';
     }
     if (value < 0) {
-      return '$label nesmí být záporné';
+      return '$label nesmí být záporná';
     }
     if (parentRaw != null && parentLabel != null) {
       final parentVal = CustomFood.parseNullableNumber(parentRaw) ?? 0.0;
@@ -404,367 +439,424 @@ Future<void> _scanEan() async {
   @override
   Widget build(BuildContext context) {
     final isEditing = _editingFood != null;
-    final content = SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildFormCard(isEditing),
-          const SizedBox(height: 24),
-          _buildSavedFoodsSection(),
-        ],
-      ),
-    );
+    final formBody = _buildFormBody();
+    final footer = _buildFooter(isEditing);
 
     if (widget.embedded) {
-      return content;
-    }
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            AppScreenHeader(
-              title: isEditing ? 'Upravit potravinu' : 'Vlastní potravina',
-              showDates: false,
-              onBack: () => Navigator.maybePop(context),
-            ),
-            Expanded(child: content),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFormCard(bool isEditing) {
-    return Form(
-      key: _formKey,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Název potraviny *',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              key: const Key('custom_food_name_field'),
-              controller: _nameController,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                hintText: 'Např. Ovesné vločky jemné',
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageHorizontal,
+                  4,
+                  AppSpacing.pageHorizontal,
+                  AppSpacing.pageVertical,
                 ),
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Vyplňte název potraviny';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'EAN (volitelné)',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              key: const Key('custom_food_ean_field'),
-              controller: _eanController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(14),
-              ],
-              validator: (value) {
-                final trimmed = (value ?? '').trim();
-                if (trimmed.isEmpty) return null; //EAN je velitelný
-                if (!RegExp(r'^(\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(trimmed)) {
-                  return 'EAN musí mít 8, 12, 13 nebo 14 číslic';
-                }
-                return null;
-              },
-              decoration: InputDecoration(
-                hintText: 'Např. 8594001234567',
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-                suffixIcon: IconButton(
-                  tooltip: 'Naskenovat čárový kód',
-                  icon: const Icon(Icons.qr_code_scanner),
-                  onPressed: _scanEan,
-                ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: formBody,
               ),
             ),
-            const SizedBox(height: 18),
-            Row(
+            footer,
+          ],
+        ),
+      );
+    }
+
+    return AppFormScaffold(
+      header: AppScreenHeader(
+        title: isEditing ? 'Upravit potravinu' : 'Vlastní potravina',
+        showDates: false,
+        onBack: () {
+          if (!_isSaving) Navigator.maybePop(context);
+        },
+        trailing: AppHeaderActionPill(
+          key: const Key('custom_food_saved_button'),
+          label: 'Uložené',
+          icon: Icons.format_list_bulleted,
+          onTap: _openSavedItems,
+        ),
+      ),
+      body: formBody,
+      footer: footer,
+    );
+  }
+
+  Widget _buildFormBody() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Název', style: AppTextStyles.fieldLabel),
+          const SizedBox(height: 4),
+          AppTextField(
+            fieldKey: const Key('custom_food_name_field'),
+            controller: _nameController,
+            enabled: !_isSaving,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            onFieldSubmitted: (_) => _eanFocusNode.requestFocus(),
+            hintText: 'Např. Ovesné vločky jemné',
+            constraints: const BoxConstraints(minHeight: 46),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return 'Vyplňte název potraviny';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 10),
+          const Text('EAN (volitelné)', style: AppTextStyles.fieldLabel),
+          const SizedBox(height: 4),
+          AppTextField(
+            fieldKey: const Key('custom_food_ean_field'),
+            controller: _eanController,
+            focusNode: _eanFocusNode,
+            enabled: !_isSaving,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.next,
+            onFieldSubmitted: (_) => _kcalFocusNode.requestFocus(),
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(14),
+            ],
+            hintText: 'Např. 8594001234567',
+            constraints: const BoxConstraints(minHeight: 46),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            validator: (value) {
+              final trimmed = (value ?? '').trim();
+              if (trimmed.isEmpty) return null;
+              if (!RegExp(r'^(\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(trimmed)) {
+                return 'EAN musí mít 8, 12, 13 nebo 14 číslic';
+              }
+              return null;
+            },
+            suffixIcon: SizedBox(
+              height: 44,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 1,
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    color: AppColors.border,
+                  ),
+                  AppEanScanButton(
+                    onTap: _isSaving ? null : _scanEan,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    iconSize: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) => Row(
               children: [
                 const Expanded(
                   child: Text(
-                    'Výživové údaje',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                    'Hodnoty z obalu',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.darkGreen,
+                    ),
                   ),
                 ),
-                Container(
-                  width: 86,
-                  padding:
-                      const EdgeInsets.fromLTRB(14, 4, 10, 4),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.foodSoftGreen,
-                    borderRadius: BorderRadius.circular(8),
+                const SizedBox(width: AppSpacing.smallGap),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.65,
                   ),
-                  child: Text(
-                    'NA 100 $_unit',
-                    style: TextStyle(
-                      color: AppColors.green,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
+                  child: AppUnitPillSwitch(
+                    unit: _unit,
+                    enabled: !_isSaving,
+                    onChanged: (selectedUnit) {
+                      setState(() => _unit = selectedUnit);
+                    },
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            _buildUnitRow(),
-            const Divider(height: 20),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_kcal_field'),
-              label: 'Energie *',
-              suffix: 'kcal',
-              controller: _kcalController,
-              hint: '0',
-              allowDecimal: false,
-              validator: (raw) {
-                final trimmed = (raw ?? '').trim();
-                if (trimmed.isEmpty) {
-                  return 'Vyplňte energii';
-                }
-                final val = CustomFood.parseNullableNumber(trimmed);
-                if (val == null || val.isNaN || val.isInfinite) {
-                  return 'Neplatná hodnota';
-                }
-                if (val < 0) {
-                  return 'Energie nesmí být záporná';
-                }
-                return null;
-              },
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_protein_field'),
-              label: 'Bílkoviny',
-              suffix: 'g',
-              controller: _proteinController,
-              validator: (v) =>
-                  _validateOptionalNonNegative(v, label: 'Bílkoviny'),
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_carbs_field'),
-              label: 'Sacharidy',
-              suffix: 'g',
-              controller: _carbsController,
-              validator: (v) =>
-                  _validateOptionalNonNegative(v, label: 'Sacharidy'),
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_sugars_field'),
-              label: 'z toho cukry',
-              suffix: 'g',
-              indented: true,
-              controller: _sugarsController,
-              validator: (v) => _validateOptionalNonNegative(
-                v,
-                label: 'Cukry',
-                parentRaw: _carbsController.text,
-                parentLabel: 'sacharidy',
-              ),
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_fat_field'),
-              label: 'Tuky',
-              suffix: 'g',
-              controller: _fatController,
-              validator: (v) => _validateOptionalNonNegative(v, label: 'Tuky'),
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_sat_fat_field'),
-              label: 'z toho nasycené mastné kyseliny',
-              suffix: 'g',
-              indented: true,
-              controller: _saturatedFatController,
-              validator: (v) => _validateOptionalNonNegative(
-                v,
-                label: 'Nasycené MK',
-                parentRaw: _fatController.text,
-                parentLabel: 'tuky',
-              ),
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_fibers_field'),
-              label: 'Vláknina',
-              suffix: 'g',
-              controller: _fibersController,
-              validator: (v) =>
-                  _validateOptionalNonNegative(v, label: 'Vláknina'),
-            ),
-            _buildNutrientRow(
-              fieldKey: const Key('custom_food_salt_field'),
-              label: 'Sůl',
-              suffix: 'g',
-              controller: _saltController,
-              validator: (v) => _validateOptionalNonNegative(v, label: 'Sůl'),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 52,
-              child: FilledButton(
-                key: const Key('custom_food_save_button'),
-                onPressed: _isSaving ? null : () => _saveProduct(),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.green,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 16,
+          ),
+          const SizedBox(height: AppSpacing.smallGap),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Column(
+              children: [
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_kcal_field'),
+                  label: 'Energie',
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
+                    color: AppColors.green,
+                  ),
+                  hintText: '0',
+                  unit: 'kcal',
+                  controller: _kcalController,
+                  focusNode: _kcalFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _proteinFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (raw) {
+                    final trimmed = (raw ?? '').trim();
+                    if (trimmed.isEmpty) {
+                      return 'Vyplňte energii';
+                    }
+                    final val = CustomFood.parseNullableNumber(trimmed);
+                    if (val == null || val.isNaN || val.isInfinite) {
+                      return 'Neplatná hodnota';
+                    }
+                    if (val < 0) {
+                      return 'Energie nesmí být záporná';
+                    }
+                    return null;
+                  },
+                ),
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_protein_field'),
+                  label: 'Bílkoviny',
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.macroProteinOver,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _proteinController,
+                  focusNode: _proteinFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _carbsFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) => _validateOptionalNonNegative(
+                    v,
+                    label: 'Bílkoviny',
+                    required: true,
                   ),
                 ),
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(isEditing ? 'Uložit změny' : 'Uložit potravinu'),
-              ),
-            ),
-            if (!isEditing) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('custom_food_save_and_log_button'),
-                onPressed: _isSaving
-                    ? null
-                    : () => _saveProduct(logToDiaryAfterSave: true),
-                icon: const Icon(Icons.restaurant, size: 18),
-                label: const Text('Uložit a zapsat do deníku'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.green,
-                  side: BorderSide(color: AppColors.green),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_carbs_field'),
+                  label: 'Sacharidy',
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.macroCarbsOver,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _carbsController,
+                  focusNode: _carbsFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _sugarsFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) => _validateOptionalNonNegative(
+                    v,
+                    label: 'Sacharidy',
+                    required: true,
                   ),
                 ),
-              ),
-            ],
-            if (isEditing && _editingFood != null) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('custom_food_delete_editing_button'),
-                onPressed:
-                    _isSaving ? null : () => _confirmAndDelete(_editingFood!),
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Smazat potravinu'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red.shade700,
-                  side: BorderSide(color: Colors.red.shade300),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_sugars_field'),
+                  label: 'z toho cukry',
+                  labelLeftPadding: 14,
+                  labelStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.muted,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _sugarsController,
+                  focusNode: _sugarsFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _fatFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) => _validateOptionalNonNegative(
+                    v,
+                    label: 'Cukry',
+                    parentRaw: _carbsController.text,
+                    parentLabel: 'sacharidy',
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUnitRow() {
-    return Row(
-      children: [
-        const Expanded(
-          child: Text(
-            'Jednotka',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-        ),
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment<String>(value: 'g', label: Text('g')),
-            ButtonSegment<String>(value: 'ml', label: Text('ml')),
-          ],
-          selected: {_unit},
-          onSelectionChanged: (selection) {
-            setState(() => _unit = selection.first);
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildNutrientRow({
-    required Key fieldKey,
-    required String label,
-    required String suffix,
-    required TextEditingController controller,
-    String hint = '0',
-    bool indented = false,
-    bool allowDecimal = true,
-    String? Function(String?)? validator,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            flex: 3,
-            child: Padding(
-              padding: EdgeInsets.only(left: indented ? 12 : 0),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: indented ? 13 : 14,
-                  color: indented ? Colors.grey.shade700 : Colors.black87,
-                  fontWeight: indented ? FontWeight.w400 : FontWeight.w500,
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_fat_field'),
+                  label: 'Tuky',
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.macroFatOver,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _fatController,
+                  focusNode: _fatFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _saturatedFatFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) => _validateOptionalNonNegative(
+                    v,
+                    label: 'Tuky',
+                    required: true,
+                  ),
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 135,
-            child: _NutrientInputField(
-              fieldKey: fieldKey,
-              controller: controller,
-              hint: hint,
-              suffix: suffix,
-              allowDecimal: allowDecimal,
-              inputFormatters: allowDecimal ? _decimalFormatters : _integerFormatters,
-              validator: validator,
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_sat_fat_field'),
+                  label: 'z toho nasycené',
+                  labelLeftPadding: 14,
+                  labelStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.muted,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _saturatedFatController,
+                  focusNode: _saturatedFatFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _fibersFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) => _validateOptionalNonNegative(
+                    v,
+                    label: 'Nasycené MK',
+                    parentRaw: _fatController.text,
+                    parentLabel: 'tuky',
+                  ),
+                ),
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_fibers_field'),
+                  label: 'Vláknina',
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.darkGreen,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _fibersController,
+                  focusNode: _fibersFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => _saltFocusNode.requestFocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) =>
+                      _validateOptionalNonNegative(v, label: 'Vláknina'),
+                ),
+                const Divider(color: AppColors.border, height: 10),
+                AppLabeledInputRow(
+                  fieldKey: const Key('custom_food_salt_field'),
+                  label: 'Sůl',
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.darkGreen,
+                  ),
+                  hintText: '0',
+                  unit: 'g',
+                  controller: _saltController,
+                  focusNode: _saltFocusNode,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) =>
+                      FocusManager.instance.primaryFocus?.unfocus(),
+                  enabled: !_isSaving,
+                  minFieldWidth: 96,
+                  maxFieldWidth: 126,
+                  borderRadius: AppRadii.pill,
+                  fieldConstraints: const BoxConstraints(minHeight: 34),
+                  fieldContentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  inputFormatters: _decimalFormatters,
+                  validator: (v) =>
+                      _validateOptionalNonNegative(v, label: 'Sůl'),
+                ),
+              ],
             ),
           ),
         ],
@@ -772,222 +864,30 @@ Future<void> _scanEan() async {
     );
   }
 
-  Widget _buildSavedFoodsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Moje vlastní potraviny',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          key: const Key('custom_food_search_field'),
-          controller: _searchController,
-          onChanged: _loadCustomFoods,
-          decoration: InputDecoration(
-            hintText: 'Vyhledat vlastní potravinu...',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _searchController.clear();
-                      _loadCustomFoods();
-                    },
-                  )
-                : null,
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_isLoadingList)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: CircularProgressIndicator(),
-            ),
-          )
-        else if (_customFoods.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Text(
-              _searchController.text.trim().isEmpty
-                  ? 'Zatím nemáte uložené žádné vlastní potraviny.'
-                  : 'Žádná vlastní potravina neodpovídá hledání.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600),
-            ),
-          )
-        else ...[
-          Builder(
-            builder: (context) {
-              final isSearching = _searchController.text.trim().isNotEmpty;
-              final sortedFoods = [..._customFoods]
-                ..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
-              final displayedFoods = isSearching
-                  ? sortedFoods
-                  : sortedFoods.take(_recentFoodsLimit).toList();
-              final hiddenCount = sortedFoods.length - displayedFoods.length;
+  Widget _buildFooter(bool isEditing) {
+    if (isEditing && _editingFood != null) {
+      return AppActionFooter(
+        secondaryButtonKey: const Key('custom_food_delete_editing_button'),
+        secondaryLabel: 'Smazat potravinu',
+        secondaryDestructive: true,
+        onSecondaryPressed: () => _confirmAndDelete(_editingFood!),
+        primaryButtonKey: const Key('custom_food_save_button'),
+        primaryLabel: 'Uložit změny',
+        onPrimaryPressed: () => _saveProduct(),
+        loading: _isSaving,
+        errorMessage: _errorMessage,
+      );
+    }
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: displayedFoods.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final food = displayedFoods[index];
-                      return Material(
-                        color: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: Colors.grey.shade200),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                          title: Text(
-                            food.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            '${_formatNumber(food.kcalPer100)} kcal / 100 ${food.unit}  •  '
-                            'B: ${_formatNumber(food.proteinG)}g  '
-                            'S: ${_formatNumber(food.carbsG)}g  '
-                            'T: ${_formatNumber(food.fatG)}g',
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                          onTap: () => _openFoodDetailForDiary(food),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: Key('edit_custom_food_${food.id}'),
-                                tooltip: 'Upravit',
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: () {
-                                  setState(() {
-                                    _fillForm(food);
-                                  });
-                                },
-                              ),
-                              IconButton(
-                                key: Key('delete_custom_food_${food.id}'),
-                                tooltip: 'Smazat',
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.red.shade700,
-                                ),
-                                onPressed: () => _confirmAndDelete(food),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  if (!isSearching && hiddenCount > 0) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      'Zobrazeno posledních ${displayedFoods.length} z ${sortedFoods.length} potravin. Další najdete vyhledáváním.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _NutrientInputField extends StatefulWidget {
-  final Key fieldKey;
-  final TextEditingController controller;
-  final String hint;
-  final String suffix;
-  final bool allowDecimal;
-  final List<TextInputFormatter> inputFormatters;
-  final String? Function(String?)? validator;
-
-  const _NutrientInputField({
-    required this.fieldKey,
-    required this.controller,
-    required this.hint,
-    required this.suffix,
-    this.allowDecimal = true,
-    required this.inputFormatters,
-    this.validator,
-  });
-
-  @override
-  State<_NutrientInputField> createState() => _NutrientInputFieldState();
-}
-
-class _NutrientInputFieldState extends State<_NutrientInputField> {
-  final FocusNode _focusNode = FocusNode();
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([_focusNode, widget.controller]),
-      builder: (context, _) {
-        final showSuffix =
-            _focusNode.hasFocus || widget.controller.text.isNotEmpty;
-        return TextFormField(
-          key: widget.fieldKey,
-          focusNode: _focusNode,
-          controller: widget.controller,
-          textAlign: TextAlign.right,
-          keyboardType: widget.allowDecimal
-              ? const TextInputType.numberWithOptions(decimal: true)
-              : TextInputType.number,
-          inputFormatters: widget.inputFormatters,
-          validator: widget.validator,
-          decoration: InputDecoration(
-            hintText: widget.hint,
-            suffixText: showSuffix ? ' ${widget.suffix}' : null,
-            isDense: true,
-            errorMaxLines: 3,
-            errorStyle: const TextStyle(
-              fontSize: 11, 
-              height: 1.15,
-            ),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            filled: true,
-            fillColor: AppColors.background,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        );
-      },
+    return AppActionFooter(
+      secondaryButtonKey: const Key('custom_food_save_and_log_button'),
+      secondaryLabel: 'Uložit a zapsat do deníku',
+      onSecondaryPressed: () => _saveProduct(logToDiaryAfterSave: true),
+      primaryButtonKey: const Key('custom_food_save_button'),
+      primaryLabel: 'Uložit potravinu',
+      onPrimaryPressed: () => _saveProduct(),
+      loading: _isSaving,
+      errorMessage: _errorMessage,
     );
   }
 }

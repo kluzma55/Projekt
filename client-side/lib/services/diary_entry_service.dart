@@ -249,6 +249,7 @@ class DiaryEntryService {
     return DiaryEntry(
       foodId: food.source == FoodSource.catalog ? food.id : 0,
       customFoodId: food.source == FoodSource.custom ? food.id : null,
+      mealId: food.source == FoodSource.meal ? food.id : null,
       foodName: food.name,
       amount: amount,
       unit: food.unit.trim().isNotEmpty ? food.unit.trim() : 'g',

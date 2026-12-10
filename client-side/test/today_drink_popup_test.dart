@@ -795,6 +795,14 @@ void main() {
     final basalValueRect = tester.getRect(find.text('0 kcal').at(0));
     expect(basalValueRect.center.dx, closeTo(basalDotRect.center.dx, 1.0));
 
+    // Info icon sits right next to the "Bazální metabolismus" label, not pushed
+    // to the far right edge of the column.
+    final basalTextRect = tester.getRect(find.text('Bazální metabolismus'));
+    final basalInfoRect = tester.getRect(
+      find.byKey(const ValueKey('basal_metabolism_info_button')),
+    );
+    expect(basalInfoRect.left - basalTextRect.right, inInclusiveRange(0.0, 6.0));
+
     final actDotRect = tester.getRect(
       find
           .ancestor(

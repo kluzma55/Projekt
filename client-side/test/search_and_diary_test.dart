@@ -520,6 +520,16 @@ void main() {
       final exactCustom = await foodSearch.searchByEan('1234567890123');
       expect(exactCustom.length, 1);
       expect(exactCustom.first.name, 'Přesný EAN vlastní');
+
+      // Search bars (searchByName & searchIngredients) also match typed EANs
+      final typedNameOrEan = await foodSearch.searchByName('1234567890123');
+      expect(typedNameOrEan.length, 1);
+      expect(typedNameOrEan.first.name, 'Přesný EAN vlastní');
+
+      final ingredientByEan =
+          await foodSearch.searchIngredients('85900000000129');
+      expect(ingredientByEan.length, 1);
+      expect(ingredientByEan.first.name, 'Delší EAN katalog');
     });
 
     test('použije injektované FoodDatabase a UserDatabase místo singletonů',

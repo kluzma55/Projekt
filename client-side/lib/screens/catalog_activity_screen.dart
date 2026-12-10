@@ -309,7 +309,7 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.pageHorizontal,
-                  AppSpacing.pageVertical,
+                  AppSpacing.smallGap,
                   AppSpacing.pageHorizontal,
                   AppSpacing.sectionGap,
                 ),
@@ -322,6 +322,12 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                         tabs: const ['Ze seznamu', 'Vlastní aktivita'],
                         selectedIndex: 0,
                         enabled: !_saving,
+                        trackRadius: AppRadii.pill,
+                        tabRadius: AppRadii.banner,
+                        tabPadding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 12,
+                        ),
                         onChanged: (index) {
                           if (index == 1) widget.onCustomActivity?.call();
                         },
@@ -616,7 +622,7 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.green,
+                              color: AppColors.activityAmber,
                             ),
                           ),
                           const Text(

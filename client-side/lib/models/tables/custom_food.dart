@@ -1,3 +1,5 @@
+import '../in_memory/food_search_result.dart';
+
 class CustomFoodValidationException implements Exception {
   final String message;
   final String? field;
@@ -166,6 +168,26 @@ class CustomFood {
       saturatedFatG: saturatedFatG ?? this.saturatedFatG,
       fibersG: fibersG ?? this.fibersG,
       saltG: saltG ?? this.saltG,
+    );
+  }
+
+  /// Converts this custom food to a [FoodSearchResult].
+  FoodSearchResult toFoodSearchResult() {
+    return FoodSearchResult(
+      id: id ?? 0,
+      name: name,
+      source: FoodSource.custom,
+      kcalPer100: kcalPer100,
+      proteinPer100: proteinG,
+      carbsPer100: carbsG,
+      fatPer100: fatG,
+      sugarsPer100: sugarsG,
+      saturatedFatPer100: saturatedFatG,
+      fibersPer100: fibersG,
+      saltPer100: saltG,
+      unit: unit,
+      ean: ean,
+      isActive: true,
     );
   }
 }

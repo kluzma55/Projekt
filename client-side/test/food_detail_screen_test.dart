@@ -3,6 +3,7 @@ import 'package:calculate/models/in_memory/food_search_result.dart';
 import 'package:calculate/screens/diary_main_screen.dart';
 import 'package:calculate/screens/food_detail_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
+import 'package:calculate/widgets/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,6 +90,19 @@ void main() {
     expect(find.text('Zobrazit podrobnosti'), findsOneWidget);
     expect(find.text('Zapsat do deníku'), findsOneWidget);
 
+    expect(
+      tester.widget<Text>(find.text('Bílkoviny')).style?.color,
+      AppColors.macroProteinOver,
+    );
+    expect(
+      tester.widget<Text>(find.text('Sacharidy')).style?.color,
+      AppColors.macroCarbsOver,
+    );
+    expect(
+      tester.widget<Text>(find.text('Tuky')).style?.color,
+      AppColors.macroFatOver,
+    );
+
     // 47 * 2.5 = 117.5 -> rounded to 118 kcal
     expect(find.text('118'), findsOneWidget);
 
@@ -128,6 +142,18 @@ void main() {
     await tester.tap(find.text('Zobrazit podrobnosti'));
     await tester.pump();
     expect(find.text('Skrýt podrobnosti'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Bílkoviny')).style?.color,
+      AppColors.macroProteinOver,
+    );
+    expect(
+      tester.widget<Text>(find.text('Sacharidy')).style?.color,
+      AppColors.macroCarbsOver,
+    );
+    expect(
+      tester.widget<Text>(find.text('Tuky')).style?.color,
+      AppColors.macroFatOver,
+    );
     expect(find.text('z toho cukry'), findsOneWidget);
     expect(find.text('z toho nasycené mastné kyseliny'), findsOneWidget);
     expect(find.text('Vláknina'), findsOneWidget);

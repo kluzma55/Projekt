@@ -459,16 +459,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                           'Bílkoviny',
                           _quantity(profile?.dailyProteinGoal, 'g'),
                           compact: true,
+                          labelColor: AppColors.macroProteinOver,
                         ),
                         _metric(
                           'Sacharidy',
                           _quantity(profile?.dailyCarbsGoal, 'g'),
                           compact: true,
+                          labelColor: AppColors.macroCarbsOver,
                         ),
                         _metric(
                           'Tuky',
                           _quantity(profile?.dailyFatGoal, 'g'),
                           compact: true,
+                          labelColor: AppColors.macroFatOver,
                         ),
                       ],
                     ),
@@ -482,11 +485,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Widget _metric(String label, String value, {bool compact = false}) {
+  Widget _metric(
+    String label,
+    String value, {
+    bool compact = false,
+    Color? labelColor,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: AppTextStyles.caption),
+        Text(
+          label,
+          style: labelColor != null
+              ? AppTextStyles.caption.copyWith(
+                  color: labelColor,
+                  fontWeight: FontWeight.w600,
+                )
+              : AppTextStyles.caption,
+        ),
         const SizedBox(height: AppSpacing.smallGap),
         Text(
           value,

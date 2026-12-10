@@ -9,7 +9,7 @@ import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import 'food_detail_screen.dart';
-import 'custom_food_screen.dart';
+import 'custom_items_screen.dart';
 import '../models/tables/custom_food.dart';
 
 class EanScannerScreen extends StatefulWidget {
@@ -193,8 +193,11 @@ Future<void> _openCreateCustomFood(String prefilledEan) async {
     final createdFood = await Navigator.push<CustomFood>(
       context,
       MaterialPageRoute(
-        builder: (screenContext) => CustomFoodScreen(
+        builder: (screenContext) => CustomItemsScreen(
           selectedDate: widget.selectedDate,
+          foodSearchService: widget.foodSearchService,
+          diaryEntryService: widget.diaryEntryService,
+          initialTab: CustomItemTab.food,
           initialEan: prefilledEan,
           onFoodSaved: (savedFood) {
             Navigator.pop(screenContext, savedFood);

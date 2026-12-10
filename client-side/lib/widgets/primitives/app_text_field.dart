@@ -90,6 +90,7 @@ class AppTextField extends StatelessWidget {
   final double borderWidth;
   final double focusedBorderWidth;
   final EdgeInsetsGeometry contentPadding;
+  final BoxConstraints constraints;
   final TextStyle? style;
   final TextStyle? errorStyle;
 
@@ -128,6 +129,7 @@ class AppTextField extends StatelessWidget {
       horizontal: AppSpacing.inputHorizontal,
       vertical: AppSpacing.inputVertical,
     ),
+    this.constraints = const BoxConstraints(minHeight: 48),
     this.style,
     this.errorStyle,
   });
@@ -177,7 +179,7 @@ class AppTextField extends StatelessWidget {
       style: style ?? AppTextStyles.body,
       decoration: InputDecoration(
         isDense: true,
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: constraints,
         filled: true,
         fillColor: fillColor,
         hintText: hintText,

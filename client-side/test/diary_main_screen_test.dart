@@ -6,6 +6,7 @@ import 'package:calculate/models/in_memory/food_search_result.dart';
 import 'package:calculate/models/tables/activity.dart';
 import 'package:calculate/models/tables/activity_log.dart';
 import 'package:calculate/models/tables/custom_food.dart';
+import 'package:calculate/models/tables/custom_meal.dart';
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/tables/food.dart';
 import 'package:calculate/models/tables/user_profile.dart';
@@ -93,6 +94,17 @@ class _FakeUserDatabase implements UserDatabase {
   @override
   Future<List<CustomFood>> getAllCustomFoods() async =>
       customFoods.values.toList();
+
+  @override
+  Future<List<CustomMeal>> getAllCustomMeals() async => const [];
+
+  @override
+  Future<int> insertCustomFood(CustomFood food) async {
+    food.validate();
+    final id = customFoods.length + 100;
+    customFoods[id] = food.copyWith(id: id);
+    return id;
+  }
 
   @override
   Future<int> insertActivityLog(ActivityLog log) async {
@@ -1842,14 +1854,6 @@ void main() {
       'Logging custom food from DiaryMainScreen returns to DiaryMainScreen keeping selected date; standalone CustomFoodScreen redirects to DiaryMainScreen on today',
       (tester) async {
     setPhoneSurface(tester);
-    fakeDb.customFoods[7] = CustomFood(
-      id: 7,
-      name: 'Domácí kaše',
-      kcalPer100: 150,
-      proteinG: 10,
-      carbsG: 20,
-      fatG: 3,
-    );
 
     // 1. Started from DiaryMainScreen on a past date -> keeps 28. října after saving.
     await tester.pumpWidget(createDiaryApp(initialDate: DateTime(2026, 10, 28)));
@@ -1857,9 +1861,28 @@ void main() {
 
     await tester.tap(find.text('Vytvořit jídlo'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Domácí kaše'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Domácí kaše'));
+
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      'Domácí kaše',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_kcal_field')),
+      '150',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_protein_field')),
+      '0',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_carbs_field')),
+      '0',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_fat_field')),
+      '0',
+    );
+    await tester.tap(find.byKey(const Key('custom_food_save_and_log_button')));
     await tester.pumpAndSettle();
 
     expect(find.text('Zápis jídla'), findsOneWidget);
@@ -1886,9 +1909,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Domácí kaše'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Domácí kaše'));
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      'Domácí jogurt',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_kcal_field')),
+      '90',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_protein_field')),
+      '0',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_carbs_field')),
+      '0',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_fat_field')),
+      '0',
+    );
+    await tester.tap(find.byKey(const Key('custom_food_save_and_log_button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
@@ -1897,5 +1938,120 @@ void main() {
     expect(find.byType(DiaryMainScreen), findsOneWidget);
     expect(find.text('$todayYear'), findsOneWidget);
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Diary entries place edit pencil on the left with compact spacing, align kcal right edge with category total, and keep basal (i) icon next to label',
+      (tester) async {
+    setPhoneSurface(tester);
+
+    fakeDb.diaryEntries.add(
+      DiaryEntry(
+        id: 50,
+        foodId: 1,
+        foodName: 'Jablko',
+        amount: 100,
+        kcal: 52,
+        proteinG: 0.3,
+        carbsG: 13.8,
+        fatG: 0.2,
+        mealType: DiaryEntry.breakfast,
+        date: '2026-10-29',
+      ),
+    );
+    fakeDb.activityLogs.add(
+      ActivityLog(
+        id: 60,
+        activityId: 1,
+        activityName: 'Běh',
+        durationMinutes: 30,
+        distanceKm: 5,
+        burnedKcal: 350,
+        date: '2026-10-29',
+      ),
+    );
+
+    await tester.pumpWidget(createDiaryApp());
+    await tester.pumpAndSettle();
+
+    // Food section: edit pencil is on the left of title with compact size/spacing,
+    // and entry kcal right edge aligns with category kcal right edge.
+    final foodRowFinder = find.byKey(const ValueKey('diary_food_item_50'));
+    final foodRowRect = tester.getRect(foodRowFinder);
+    final foodPencilFinder = find.descendant(
+      of: foodRowFinder,
+      matching: find.byIcon(Icons.edit_outlined),
+    );
+    final foodPencilIcon = tester.widget<Icon>(foodPencilFinder);
+    expect(foodPencilIcon.size, 14.0);
+
+    final foodPencilRect = tester.getRect(foodPencilFinder);
+    final foodTitleRect = tester.getRect(find.text('Jablko'));
+    expect(foodPencilRect.left - foodRowRect.left, closeTo(8.0, 0.5));
+    expect(foodTitleRect.left - foodPencilRect.right, closeTo(6.0, 0.5));
+
+    final breakfastTotalKcalRect = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('diary_food_section_Snídaně')),
+        matching: find.byWidgetPredicate((w) => w is Text && w.data == '52 kcal'),
+      ),
+    );
+    final foodEntryKcalRect = tester.getRect(
+      find.descendant(
+        of: foodRowFinder,
+        matching: find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText() == '52 kcal',
+        ),
+      ),
+    );
+    expect(foodEntryKcalRect.left, greaterThan(foodTitleRect.right));
+    expect(
+      foodEntryKcalRect.right,
+      closeTo(breakfastTotalKcalRect.right, 1.0),
+    );
+
+    // Switch to Expenditure / Activities tab.
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+
+    final basalLabelRect = tester.getRect(find.text('Bazální metabolismus'));
+    final basalInfoRect = tester.getRect(
+      find.byKey(const ValueKey('basal_metabolism_info_button')),
+    );
+    expect(basalInfoRect.left - basalLabelRect.right, inInclusiveRange(0.0, 6.0));
+
+    final activityRowFinder =
+        find.byKey(const ValueKey('diary_activity_item_60'));
+    final activityRowRect = tester.getRect(activityRowFinder);
+    final activityPencilFinder = find.descendant(
+      of: activityRowFinder,
+      matching: find.byIcon(Icons.edit_outlined),
+    );
+    expect(tester.widget<Icon>(activityPencilFinder).size, 14.0);
+
+    final activityPencilRect = tester.getRect(activityPencilFinder);
+    final activityTitleRect = tester.getRect(find.text('Běh'));
+    expect(activityPencilRect.left - activityRowRect.left, closeTo(8.0, 0.5));
+    expect(activityTitleRect.left - activityPencilRect.right, closeTo(6.0, 0.5));
+
+    final activitiesTotalKcalRect = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('diary_activities_section')),
+        matching: find.byWidgetPredicate((w) => w is Text && w.data == '350 kcal'),
+      ),
+    );
+    final activityEntryKcalRect = tester.getRect(
+      find.descendant(
+        of: activityRowFinder,
+        matching: find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText() == '350 kcal',
+        ),
+      ),
+    );
+    expect(activityEntryKcalRect.left, greaterThan(activityTitleRect.right));
+    expect(
+      activityEntryKcalRect.right,
+      closeTo(activitiesTotalKcalRect.right, 1.0),
+    );
   });
 }
