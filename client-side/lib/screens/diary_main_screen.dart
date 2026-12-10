@@ -45,7 +45,6 @@ class DiaryMainScreen extends StatefulWidget {
 }
 
 class _DiaryMainScreenState extends State<DiaryMainScreen> {
-  final PageController _pageController = PageController();
   int _currentCardPage = 0; // 0 = Jídlo (Intake), 1 = Aktivity (Expenditure)
   int _loadToken = 0;
 
@@ -75,12 +74,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
         }
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadDailyData() async {
@@ -177,11 +170,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       setState(() {
         _currentCardPage = 0;
       });
-      _pageController.animateToPage(
-        0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
       showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
     }
   }
@@ -222,11 +210,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       setState(() {
         _currentCardPage = 1;
       });
-      _pageController.animateToPage(
-        1,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
       showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
     }
   }
@@ -323,66 +306,44 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final minHeightForPinnedHeader = 400.0 + textScaler.scale(150.0);
+
     return AppFormScaffold(
+      scrollable: false,
+      bodyPadding: EdgeInsets.zero,
       useSafeAreaForBody: true,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DiaryDateHeader(
-            selectedDate: _selectedDate,
-            today: _today,
-            onPreviousDay: _onPreviousDay,
-            onNextDay: _onNextDay,
-            onBackToToday: _onBackToToday,
-            onOpenCalendar: _onOpenCalendar,
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-          Text(
-            _currentCardPage == 0 ? 'Můj denní příjem' : 'Můj denní výdej',
-            style: AppTextStyles.summaryHeading,
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-          DailySummaryCard(
-            pageController: _pageController,
-            currentPage: _currentCardPage,
-            onPageChanged: (index) {
-              setState(() => _currentCardPage = index);
-            },
-            eatenKcal: _summary.eatenKcal,
-            goalIntakeKcal: _summary.goalIntakeKcal,
-            waterLiters: _summary.waterLiters,
-            otherDrinksLiters: _summary.otherDrinksLiters,
-            goalLiters: _summary.goalLiters,
-            proteinGrams: _summary.proteinGrams,
-            proteinGoal: _summary.proteinGoal,
-            carbsGrams: _summary.carbsGrams,
-            carbsGoal: _summary.carbsGoal,
-            fatGrams: _summary.fatGrams,
-            fatGoal: _summary.fatGoal,
-            basalKcal: _summary.basalKcal,
-            activityKcal: _summary.activityKcal,
-            goalExpenditureKcal: _summary.goalExpenditureKcal,
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-          if (_currentCardPage == 0) ...[
-            AppEqualRow(
-              gap: AppSpacing.smallGap,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final pinTopControls =
+              constraints.maxHeight >= minHeightForPinnedHeader;
+          final entrySlivers = [
+            if (_currentCardPage == 0)
+              ..._buildFoodEntrySlivers()
+            else
+              ..._buildActivitySlivers(),
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          ];
+
+          if (pinTopControls) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DiaryActionFlows.compactDrinkButton(onTap: _onAddDrinkPressed),
-                DiaryActionFlows.compactFoodButton(onTap: _onAddFoodPressed),
-                DiaryActionFlows.compactCustomFoodButton(
-                  onTap: _onAddCustomFoodPressed,
+                _buildTopControls(),
+                Expanded(
+                  child: CustomScrollView(slivers: entrySlivers),
                 ),
               ],
-            ),
-            const SizedBox(height: AppSpacing.sectionGap),
-            _buildFoodEntriesSection(),
-          ] else ...[
-            DiaryActionFlows.compactActivityButton(onTap: _onAddActivityPressed),
-            const SizedBox(height: AppSpacing.sectionGap),
-            _buildActivitiesSection(),
-          ],
-        ],
+            );
+          }
+
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: _buildTopControls()),
+              ...entrySlivers,
+            ],
+          );
+        },
       ),
       bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 1,
@@ -399,13 +360,97 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     );
   }
 
-  Widget _buildFoodEntriesSection() {
+  Widget _buildTopControls() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageHorizontal,
+            8,
+            AppSpacing.pageHorizontal,
+            0,
+          ),
+          child: DiaryDateHeader(
+            selectedDate: _selectedDate,
+            today: _today,
+            onPreviousDay: _onPreviousDay,
+            onNextDay: _onNextDay,
+            onBackToToday: _onBackToToday,
+            onOpenCalendar: _onOpenCalendar,
+          ),
+        ),
+        const SizedBox(height: 10),
+        DailySummaryCard(
+          currentPage: _currentCardPage,
+          onPageChanged: (index) {
+            setState(() => _currentCardPage = index);
+          },
+          eatenKcal: _summary.eatenKcal,
+          goalIntakeKcal: _summary.goalIntakeKcal,
+          waterLiters: _summary.waterLiters,
+          otherDrinksLiters: _summary.otherDrinksLiters,
+          goalLiters: _summary.goalLiters,
+          proteinGrams: _summary.proteinGrams,
+          proteinGoal: _summary.proteinGoal,
+          carbsGrams: _summary.carbsGrams,
+          carbsGoal: _summary.carbsGoal,
+          fatGrams: _summary.fatGrams,
+          fatGoal: _summary.fatGoal,
+          basalKcal: _summary.basalKcal,
+          activityKcal: _summary.activityKcal,
+          goalExpenditureKcal: _summary.goalExpenditureKcal,
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.pageHorizontal,
+          ),
+          child: _currentCardPage == 0
+              ? AppEqualRow(
+                  gap: AppSpacing.smallGap,
+                  children: [
+                    DiaryActionFlows.compactDrinkButton(
+                      onTap: _onAddDrinkPressed,
+                    ),
+                    DiaryActionFlows.compactFoodButton(
+                      onTap: _onAddFoodPressed,
+                    ),
+                    DiaryActionFlows.compactCustomFoodButton(
+                      onTap: _onAddCustomFoodPressed,
+                    ),
+                  ],
+                )
+              : DiaryActionFlows.compactActivityButton(
+                  onTap: _onAddActivityPressed,
+                ),
+        ),
+        const SizedBox(height: 10),
+        const Divider(height: 1, thickness: 1, color: AppColors.border),
+      ],
+    );
+  }
+
+  List<Widget> _buildFoodEntrySlivers() {
     if (_summary.diaryEntries.isEmpty) {
-      return const DiaryEmptyStateCard(
-        icon: Icons.restaurant_menu,
-        title: 'Žádné záznamy jídla',
-        subtitle: 'Pro tento den zatím nemáte žádná zapsaná jídla.',
-      );
+      return const [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.pageHorizontal,
+            14,
+            AppSpacing.pageHorizontal,
+            0,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: DiaryEmptyStateCard(
+              icon: Icons.restaurant_menu,
+              title: 'Žádné záznamy jídla',
+              subtitle: 'Pro tento den zatím nemáte žádná zapsaná jídla.',
+            ),
+          ),
+        ),
+      ];
     }
 
     final grouped = <String, List<DiaryEntry>>{};
@@ -420,24 +465,16 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
         .where((type) => (grouped[type] ?? const []).isNotEmpty)
         .toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (int i = 0; i < orderedCategories.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.itemGap),
-          _buildFoodCategoryCard(
-            orderedCategories[i],
-            grouped[orderedCategories[i]]!,
-          ),
-        ],
-      ],
-    );
+    return [
+      for (final mealType in orderedCategories)
+        _buildFoodCategorySliver(mealType, grouped[mealType]!),
+    ];
   }
 
-  Widget _buildFoodCategoryCard(String mealType, List<DiaryEntry> items) {
+  Widget _buildFoodCategorySliver(String mealType, List<DiaryEntry> items) {
     final totalKcal = items.fold<double>(0.0, (sum, e) => sum + e.kcal);
 
-    return DiaryCollapsibleSectionCard(
+    return DiaryStickySection(
       key: ValueKey('diary_food_section_$mealType'),
       title: mealType,
       totalKcalText: '${totalKcal.round()}',
@@ -453,7 +490,14 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
                 '${_formatAmount(entry.amount)} ${entry.isFluidIntake && entry.unit == 'g' ? 'ml' : entry.unit}',
             kcalText: '${entry.kcal.round()}',
             kcalColor: AppColors.green,
-            backgroundColor: entry.isFluidIntake ? AppColors.softBlue : null,
+            backgroundColor:
+                entry.isFluidIntake ? AppColors.fluidEntryBg : AppColors.foodCardBg,
+            inlineBadgeIcon: entry.isFluidIntake ? Icons.water_drop : null,
+            inlineBadgeColor: AppColors.fluidEntryIcon,
+            inlineBadgeLabel:
+                entry.isFluidIntake ? 'Počítá se do tekutin' : null,
+            trailingIcon: Icons.edit_outlined,
+            trailingIconColor: AppColors.summaryMuted,
             onTap: () => _onEditDiaryEntry(entry),
             confirmDismiss: (_) => _confirmDeleteDiaryEntry(entry),
             onDismissed: () => _onDiaryEntryDismissed(entry),
@@ -462,38 +506,55 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     );
   }
 
-  Widget _buildActivitiesSection() {
+  List<Widget> _buildActivitySlivers() {
     final activities = _summary.activityLogs;
     if (activities.isEmpty) {
-      return const DiaryEmptyStateCard(
-        icon: Icons.directions_run,
-        title: 'Žádné záznamy aktivit',
-        subtitle: 'Pro tento den zatím nemáte žádné zapsané aktivity.',
-      );
+      return const [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.pageHorizontal,
+            14,
+            AppSpacing.pageHorizontal,
+            0,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: DiaryEmptyStateCard(
+              icon: Icons.directions_run,
+              title: 'Žádné záznamy aktivit',
+              subtitle: 'Pro tento den zatím nemáte žádné zapsané aktivity.',
+            ),
+          ),
+        ),
+      ];
     }
 
-    return DiaryCollapsibleSectionCard(
-      key: const ValueKey('diary_activities_section'),
-      title: 'Aktivity',
-      totalKcalText: '${_summary.activityKcal.round()}',
-      accentColor: AppColors.activityAmber,
-      items: [
-        for (final ActivityLog log in activities)
-          DiaryEntryItemData(
-            dismissKey: log.id != null
-                ? ValueKey('diary_activity_item_${log.id}')
-                : ObjectKey(log),
-            title: log.activityName,
-            subtitle: log.distanceKm != null
-                ? '${log.durationMinutes} min · ${_formatAmount(log.distanceKm!)} km'
-                : '${log.durationMinutes} min',
-            kcalText: '${log.burnedKcal.round()}',
-            kcalColor: AppColors.activityAmber,
-            onTap: () => _onEditActivityLog(log),
-            confirmDismiss: (_) => _confirmDeleteActivityLog(log),
-            onDismissed: () => _onActivityLogDismissed(log),
-          ),
-      ],
-    );
+    return [
+      DiaryStickySection(
+        key: const ValueKey('diary_activities_section'),
+        title: 'Aktivity',
+        totalKcalText: '${_summary.activityKcal.round()}',
+        accentColor: AppColors.activityAmber,
+        items: [
+          for (final ActivityLog log in activities)
+            DiaryEntryItemData(
+              dismissKey: log.id != null
+                  ? ValueKey('diary_activity_item_${log.id}')
+                  : ObjectKey(log),
+              title: log.activityName,
+              subtitle: log.distanceKm != null
+                  ? '${log.durationMinutes} min · ${_formatAmount(log.distanceKm!)} km'
+                  : '${log.durationMinutes} min',
+              kcalText: '${log.burnedKcal.round()}',
+              kcalColor: AppColors.activityAmber,
+              backgroundColor: AppColors.foodCardBg,
+              trailingIcon: Icons.edit_outlined,
+              trailingIconColor: AppColors.summaryMuted,
+              onTap: () => _onEditActivityLog(log),
+              confirmDismiss: (_) => _confirmDeleteActivityLog(log),
+              onDismissed: () => _onActivityLogDismissed(log),
+            ),
+        ],
+      ),
+    ];
   }
 }

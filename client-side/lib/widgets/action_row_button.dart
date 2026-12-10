@@ -8,7 +8,7 @@ import 'primitives/app_card.dart';
 /// and trailing action icon.
 ///
 /// Used on [TodayScreen] and [DiaryMainScreen] for quick logging actions
-/// such as "Pitný režim", "Zapsat jídlo", and "Zapsat aktivity".
+/// such as "Pitný režim", "Zapsat jídlo", and "Zapsat aktivitu".
 class AppActionRowButton extends StatelessWidget {
   final IconData icon;
   final Color iconBgColor;
@@ -69,34 +69,42 @@ class AppActionRowButton extends StatelessWidget {
   }
 }
 
-/// Compact pill-shaped quick-action button designed for multi-button rows
-/// (e.g., "Voda", "Zapsat", "Vlastní" on [DiaryMainScreen]).
+/// Compact pill-shaped quick-action button designed for single or multi-button
+/// action rows (e.g., "Pitný režim", "Zapsat jídlo", "Vytvořit jídlo" on
+/// [DiaryMainScreen]).
+///
+/// Both leading [icon] and trailing [trailingIcon] / [trailingText] are optional
+/// so callers can render either icon+text pills or text-only pills.
 class AppCompactActionPill extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
   final String label;
   final Color backgroundColor;
   final Color borderColor;
-  final Color accentColor;
+  final Color? accentColor;
   final Color textColor;
   final VoidCallback? onTap;
-  final IconData trailingIcon;
+  final IconData? trailingIcon;
   final String? trailingText;
+  final double minHeight;
 
   const AppCompactActionPill({
     super.key,
-    required this.icon,
+    this.icon,
     required this.label,
     required this.backgroundColor,
     required this.borderColor,
-    required this.accentColor,
+    this.accentColor,
     this.textColor = AppColors.darkGreen,
     required this.onTap,
-    this.trailingIcon = Icons.add,
+    this.trailingIcon,
     this.trailingText,
+    this.minHeight = 38.0,
   });
 
   @override
   Widget build(BuildContext context) {
+    final resolvedAccent = accentColor ?? textColor;
+
     return Material(
       color: backgroundColor,
       borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -104,8 +112,8 @@ class AppCompactActionPill extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadii.pill),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 42),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          constraints: BoxConstraints(minHeight: minHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadii.pill),
             border: Border.all(color: borderColor, width: 1.0),
@@ -116,19 +124,21 @@ class AppCompactActionPill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 17, color: accentColor),
-                  const SizedBox(width: 5),
+                  if (icon != null) ...[
+                    Icon(icon, size: 17, color: resolvedAccent),
+                    const SizedBox(width: 5),
+                  ],
                   Text(
                     label,
                     maxLines: 1,
                     style: TextStyle(
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: textColor,
                     ),
                   ),
-                  const SizedBox(width: 3),
-                  if (trailingText != null)
+                  if (trailingText != null) ...[
+                    const SizedBox(width: 3),
                     Transform.translate(
                       offset: const Offset(0, -0.5),
                       child: Text(
@@ -136,13 +146,15 @@ class AppCompactActionPill extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w500,
-                          color: accentColor,
+                          color: resolvedAccent,
                           height: 1.0,
                         ),
                       ),
-                    )
-                  else
-                    Icon(trailingIcon, size: 16, color: accentColor),
+                    ),
+                  ] else if (trailingIcon != null) ...[
+                    const SizedBox(width: 3),
+                    Icon(trailingIcon, size: 16, color: resolvedAccent),
+                  ],
                 ],
               ),
             ),

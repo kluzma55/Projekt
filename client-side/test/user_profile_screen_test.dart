@@ -389,7 +389,7 @@ void main() {
     expect(find.byType(TodayScreen), findsOneWidget);
     await _expectUpdatedSummary(tester, 0);
 
-    final addActivity = find.text('Zapsat aktivity');
+    final addActivity = find.text('Zapsat aktivitu');
     await tester.ensureVisible(addActivity);
     await tester.tap(addActivity);
     final search = find.descendant(

@@ -30,7 +30,6 @@ class TodayScreen extends StatefulWidget {
 }
 
 class _TodayScreenState extends State<TodayScreen> {
-  final PageController _pageController = PageController();
   int _currentCardPage = 0; // 0 = Příjem, 1 = Výdej
   final int _selectedNavIndex = 0; // 0 = Dnes
 
@@ -47,12 +46,6 @@ class _TodayScreenState extends State<TodayScreen> {
   void initState() {
     super.initState();
     _loadDailyData();
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadDailyData() async {
@@ -100,11 +93,6 @@ class _TodayScreenState extends State<TodayScreen> {
       setState(() {
         _currentCardPage = 0;
       });
-      _pageController.animateToPage(
-        0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
       showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
     }
   }
@@ -124,11 +112,6 @@ class _TodayScreenState extends State<TodayScreen> {
       setState(() {
         _currentCardPage = 1;
       });
-      _pageController.animateToPage(
-        1,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
       showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
     }
   }
@@ -136,20 +119,13 @@ class _TodayScreenState extends State<TodayScreen> {
   @override
   Widget build(BuildContext context) {
     return AppFormScaffold(
+      bodyPadding: const EdgeInsets.symmetric(vertical: AppSpacing.pageVertical),
       useSafeAreaForBody: true,
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Heading switches with active summary card page.
-          Text(
-            _currentCardPage == 0 ? 'Můj denní příjem' : 'Můj denní výdej',
-            style: AppTextStyles.summaryHeading,
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-
-          // Swipeable green summary card (Intake <-> Expenditure).
+          // Swipeable green summary carousel (Intake <-> Expenditure).
           DailySummaryCard(
-            pageController: _pageController,
             currentPage: _currentCardPage,
             onPageChanged: (index) {
               setState(() => _currentCardPage = index);
@@ -173,11 +149,21 @@ class _TodayScreenState extends State<TodayScreen> {
           const SizedBox(height: AppSpacing.sectionLarge),
 
           // Quick-logging action buttons.
-          DiaryActionFlows.drinkButton(onTap: _onAddDrinkPressed),
-          const SizedBox(height: AppSpacing.itemGap),
-          DiaryActionFlows.foodButton(onTap: _onAddFoodPressed),
-          const SizedBox(height: AppSpacing.itemGap),
-          DiaryActionFlows.activityButton(onTap: _onAddActivityPressed),
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.pageHorizontal,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DiaryActionFlows.drinkButton(onTap: _onAddDrinkPressed),
+                const SizedBox(height: AppSpacing.itemGap),
+                DiaryActionFlows.foodButton(onTap: _onAddFoodPressed),
+                const SizedBox(height: AppSpacing.itemGap),
+                DiaryActionFlows.activityButton(onTap: _onAddActivityPressed),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: AppBottomNavigation(

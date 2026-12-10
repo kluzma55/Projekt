@@ -11,6 +11,7 @@ import 'package:calculate/models/tables/food.dart';
 import 'package:calculate/models/tables/user_profile.dart';
 import 'package:calculate/models/tables/water_log.dart';
 import 'package:calculate/screens/custom_food_screen.dart';
+import 'package:calculate/screens/custom_items_screen.dart';
 import 'package:calculate/screens/diary_main_screen.dart';
 import 'package:calculate/screens/today_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
@@ -344,7 +345,7 @@ void main() {
   }
 
   testWidgets(
-      'DiaryMainScreen defaults to today, blocks future days, and switches days via arrows and Zpět na dnešek',
+      'DiaryMainScreen defaults to today, blocks future days, shows disabled >>| on today, uses short weekdays without layout jump, and switches days via arrows and >>|',
       (tester) async {
     setPhoneSurface(tester);
 
@@ -379,45 +380,84 @@ void main() {
     await tester.pumpWidget(createDiaryApp());
     await tester.pumpAndSettle();
 
-    // Default date is today (2026-10-29 -> Čtvrtek 29. října), with only bottom-nav "Deník" label.
+    // Default date is today (2026-10-29 -> Čt 29. října), year-only subtitle,
+    // and visible but disabled >>| jump-to-today button.
     expect(find.text('Deník'), findsOneWidget);
-    expect(find.text('Čtvrtek 29. října'), findsOneWidget);
-    expect(find.text('2026 · Dnes'), findsOneWidget);
+    expect(find.text('Čt 29. října'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
+    expect(find.text('2026 · Dnes'), findsNothing);
+    expect(find.text('Zpět na dnešek'), findsNothing);
     expect(find.text('Jablko'), findsOneWidget);
     expect(find.text('Polotučné mléko'), findsNothing);
 
-    // Tapping next-day arrow on today must NOT navigate to tomorrow.
+    final initialCardTop = tester.getTopLeft(find.byType(DailySummaryCard)).dy;
+    final initialPillTop =
+        tester.getTopLeft(find.byType(AppCompactActionPill).first).dy;
+
+    final todayJumpBtn = find.byKey(const ValueKey('diary_back_to_today_button'));
+    expect(todayJumpBtn, findsOneWidget);
+    expect(tester.widget<InkWell>(todayJumpBtn).onTap, isNull);
+
+    // Tapping next-day arrow or >>| on today must NOT navigate away.
     await tester.tap(find.byKey(const ValueKey('diary_next_day_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Čtvrtek 29. října'), findsOneWidget);
+    expect(find.text('Čt 29. října'), findsOneWidget);
 
-    // Navigate back 1 day -> yesterday (Středa 28. října).
+    await tester.tap(todayJumpBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Čt 29. října'), findsOneWidget);
+
+    // Navigate back 1 day -> yesterday (St 28. října), >>| becomes enabled and layout does not jump.
     await tester.tap(find.byKey(const ValueKey('diary_prev_day_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Středa 28. října'), findsOneWidget);
-    expect(find.text('2026 · '), findsOneWidget);
-    expect(find.text('Zpět na dnešek'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
+    expect(find.text('Zpět na dnešek'), findsNothing);
+    expect(tester.widget<InkWell>(todayJumpBtn).onTap, isNotNull);
     expect(find.text('Polotučné mléko'), findsOneWidget);
     expect(find.text('250 ml'), findsOneWidget);
     expect(find.text('Jablko'), findsNothing);
+    expect(
+      tester.getTopLeft(find.byType(DailySummaryCard)).dy,
+      initialCardTop,
+    );
+    expect(
+      tester.getTopLeft(find.byType(AppCompactActionPill).first).dy,
+      initialPillTop,
+    );
 
-    // Navigate back 1 more day -> empty day (Úterý 27. října).
-    await tester.tap(find.byKey(const ValueKey('diary_prev_day_button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Úterý 27. října'), findsOneWidget);
-    expect(find.text('2026 · '), findsOneWidget);
-    expect(find.text('Žádné záznamy jídla'), findsOneWidget);
+    // Navigate back through Út, Po, Ne, So, Pá -> header & content never jump vertically.
+    for (final expectedLabel in [
+      'Út 27. října',
+      'Po 26. října',
+      'Ne 25. října',
+      'So 24. října',
+      'Pá 23. října',
+    ]) {
+      await tester.tap(find.byKey(const ValueKey('diary_prev_day_button')));
+      await tester.pumpAndSettle();
+      expect(find.text(expectedLabel), findsOneWidget);
+      expect(find.text('Žádné záznamy jídla'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(DailySummaryCard)).dy,
+        initialCardTop,
+      );
+      expect(
+        tester.getTopLeft(find.byType(AppCompactActionPill).first).dy,
+        initialPillTop,
+      );
+    }
 
-    // Next-day arrow goes forward to yesterday.
-    await tester.tap(find.byKey(const ValueKey('diary_next_day_button')));
+    // >>| button jumps back to today and disables itself again.
+    await tester.tap(todayJumpBtn);
     await tester.pumpAndSettle();
-    expect(find.text('Středa 28. října'), findsOneWidget);
-
-    // "Zpět na dnešek" jumps back to today.
-    await tester.tap(find.byKey(const ValueKey('diary_back_to_today_button')));
-    await tester.pumpAndSettle();
-    expect(find.text('Čtvrtek 29. října'), findsOneWidget);
+    expect(find.text('Čt 29. října'), findsOneWidget);
     expect(find.text('Jablko'), findsOneWidget);
+    expect(tester.widget<InkWell>(todayJumpBtn).onTap, isNull);
+    expect(
+      tester.getTopLeft(find.byType(DailySummaryCard)).dy,
+      initialCardTop,
+    );
   });
 
   testWidgets(
@@ -519,17 +559,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Vybrat den'), findsNothing);
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
     expect(find.text('Ovesné vločky'), findsOneWidget);
     expect(find.text('Snídaně'), findsOneWidget);
   });
 
   testWidgets(
-      'Switching summary card between Intake and Expenditure switches buttons, records, and empty states; sections collapse and expand',
+      'Switching summary card between Intake and Expenditure switches pills, records, and empty states; sticky headers pin during entry scroll',
       (tester) async {
     setPhoneSurface(tester);
 
-    fakeDb.diaryEntries.add(
+    fakeDb.diaryEntries.addAll([
       DiaryEntry(
         id: 1,
         foodId: 1,
@@ -542,7 +582,79 @@ void main() {
         mealType: DiaryEntry.breakfast,
         date: '2026-10-29',
       ),
-    );
+      DiaryEntry(
+        id: 2,
+        foodId: 1,
+        foodName: 'Kuřecí prsa',
+        amount: 150,
+        kcal: 248,
+        proteinG: 46,
+        carbsG: 0,
+        fatG: 5,
+        mealType: DiaryEntry.lunch,
+        date: '2026-10-29',
+      ),
+      DiaryEntry(
+        id: 3,
+        foodId: 1,
+        foodName: 'Rýže',
+        amount: 200,
+        kcal: 260,
+        proteinG: 5,
+        carbsG: 56,
+        fatG: 1,
+        mealType: DiaryEntry.lunch,
+        date: '2026-10-29',
+      ),
+      DiaryEntry(
+        id: 4,
+        foodId: 1,
+        foodName: 'Okurka',
+        amount: 120,
+        kcal: 19,
+        proteinG: 1,
+        carbsG: 3,
+        fatG: 0,
+        mealType: DiaryEntry.lunch,
+        date: '2026-10-29',
+      ),
+      DiaryEntry(
+        id: 5,
+        foodId: 1,
+        foodName: 'Cottage',
+        amount: 150,
+        kcal: 147,
+        proteinG: 18,
+        carbsG: 4,
+        fatG: 6,
+        mealType: DiaryEntry.dinner,
+        date: '2026-10-29',
+      ),
+      DiaryEntry(
+        id: 6,
+        foodId: 1,
+        foodName: 'Chléb',
+        amount: 50,
+        kcal: 120,
+        proteinG: 4,
+        carbsG: 24,
+        fatG: 1,
+        mealType: DiaryEntry.dinner,
+        date: '2026-10-29',
+      ),
+      DiaryEntry(
+        id: 7,
+        foodId: 1,
+        foodName: 'Mandle',
+        amount: 20,
+        kcal: 120,
+        proteinG: 4,
+        carbsG: 2,
+        fatG: 10,
+        mealType: DiaryEntry.other,
+        date: '2026-10-29',
+      ),
+    ]);
     fakeDb.activityLogs.add(
       ActivityLog(
         id: 1,
@@ -558,26 +670,48 @@ void main() {
     await tester.pumpWidget(createDiaryApp());
     await tester.pumpAndSettle();
 
-    // Intake view (Food).
+    // Intake view (Food) with text-only pills.
     expect(find.byType(IntakeRingsWidget), findsOneWidget);
-    expect(find.text('Voda'), findsOneWidget);
+    expect(find.text('Pitný režim'), findsOneWidget);
+    expect(find.text('Zapsat jídlo'), findsOneWidget);
+    expect(find.text('Vytvořit jídlo'), findsOneWidget);
     expect(find.text('±'), findsNothing);
-    expect(find.text('Zapsat'), findsOneWidget);
-    expect(find.text('Vlastní'), findsOneWidget);
     expect(find.text('Zapsat aktivitu'), findsNothing);
     expect(find.text('Zapsat aktivity'), findsNothing);
     expect(find.text('Snídaně'), findsOneWidget);
     expect(find.text('Jablko'), findsOneWidget);
     expect(find.text('Běh'), findsNothing);
 
-    // Collapse and re-expand Snídaně section.
-    await tester.tap(find.text('Snídaně'));
-    await tester.pumpAndSettle();
-    expect(find.text('Jablko'), findsNothing);
+    // Macro progress bars use the redesigned macro colors.
+    final macroBars = tester
+        .widgetList<LinearProgressIndicator>(
+          find.byType(LinearProgressIndicator),
+        )
+        .toList();
+    expect(macroBars, hasLength(3));
+    expect(
+      (macroBars[0].valueColor! as AlwaysStoppedAnimation<Color>).value,
+      AppColors.macroProtein,
+    );
+    expect(
+      (macroBars[1].valueColor! as AlwaysStoppedAnimation<Color>).value,
+      AppColors.macroCarbs,
+    );
+    expect(
+      (macroBars[2].valueColor! as AlwaysStoppedAnimation<Color>).value,
+      AppColors.macroFat,
+    );
 
-    await tester.tap(find.text('Snídaně'));
+    // Scrolling the entry list keeps top summary pinned and pins sticky section header.
+    final cardTopBeforeScroll =
+        tester.getTopLeft(find.byType(DailySummaryCard)).dy;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -180));
     await tester.pumpAndSettle();
-    expect(find.text('Jablko'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(DailySummaryCard)).dy,
+      cardTopBeforeScroll,
+    );
+    expect(find.text('Oběd'), findsOneWidget);
 
     // Swipe summary card to Expenditure view (Activities); card height and pill position stay aligned.
     final intakeCardHeight = tester.getSize(find.byType(DailySummaryCard)).height;
@@ -590,9 +724,9 @@ void main() {
     expect(find.byType(ExpenditureRingWidget), findsOneWidget);
     expect(find.text('Zapsat aktivitu'), findsOneWidget);
     expect(find.text('Zapsat aktivity'), findsNothing);
-    expect(find.text('Voda'), findsNothing);
-    expect(find.text('Zapsat'), findsNothing);
-    expect(find.text('Vlastní'), findsNothing);
+    expect(find.text('Pitný režim'), findsNothing);
+    expect(find.text('Zapsat jídlo'), findsNothing);
+    expect(find.text('Vytvořit jídlo'), findsNothing);
     expect(tester.getSize(find.byType(DailySummaryCard)).height, intakeCardHeight);
     expect(
       tester.getTopLeft(find.byType(AppCompactActionPill).first).dy,
@@ -647,10 +781,10 @@ void main() {
     await tester.pumpWidget(createDiaryApp(initialDate: pastDate));
     await tester.pumpAndSettle();
 
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
 
     // 1. Add water (250 ml) for 2026-10-28.
-    await tester.tap(find.text('Voda'));
+    await tester.tap(find.text('Pitný režim'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('water_preset_250')));
     await tester.pumpAndSettle();
@@ -662,7 +796,7 @@ void main() {
     expect(find.text('voda 250 ml'), findsOneWidget);
 
     // 2. Add food -> verify header date pill in FoodDetailScreen -> saves to 2026-10-28.
-    await tester.tap(find.text('Zapsat'));
+    await tester.tap(find.text('Zapsat jídlo'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Jablko');
     await tester.pump(const Duration(milliseconds: 200));
@@ -678,7 +812,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
     expect(fakeDb.diaryEntries.length, 1);
     expect(fakeDb.diaryEntries.first.date, '2026-10-28');
     expect(find.text('Jablko'), findsOneWidget);
@@ -719,12 +853,12 @@ void main() {
     // Back from CustomActivityScreen returns to DiaryMainScreen on 28. října.
     await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
 
     // 5. Opening FoodDetailScreen and tapping back (<) returns cleanly to DiaryMainScreen on 28. října.
     await tester.drag(find.byType(PageView), const Offset(300, 0));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Zapsat'));
+    await tester.tap(find.text('Zapsat jídlo'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Jablko');
     await tester.pump(const Duration(milliseconds: 200));
@@ -734,16 +868,16 @@ void main() {
     expect(find.text('28. říj 2026'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
 
-    // 6. Tapping "Vlastní" opens CustomFoodScreen and returns cleanly on back.
-    await tester.tap(find.text('Vlastní'));
+    // 6. Tapping "Vytvořit jídlo" opens CustomItemsScreen and returns cleanly on back.
+    await tester.tap(find.text('Vytvořit jídlo'));
     await tester.pumpAndSettle();
-    expect(find.byType(CustomFoodScreen), findsOneWidget);
-    expect(find.text('Vlastní produkt'), findsOneWidget);
+    expect(find.byType(CustomItemsScreen), findsOneWidget);
+    expect(find.text('Vlastní potravina'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.chevron_left));
     await tester.pumpAndSettle();
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
   });
 
   testWidgets('Bottom navigation switches cleanly between TodayScreen and DiaryMainScreen',
@@ -816,8 +950,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Odpolední svačina'), findsOneWidget);
-
     // Open calendar picker at 320x568 with 1.4x font scale.
     await tester.tap(find.byKey(const ValueKey('diary_calendar_button')));
     await tester.pumpAndSettle();
@@ -825,6 +957,12 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('calendar_close_button')));
     await tester.pumpAndSettle();
+
+    // Scroll down to verify the meal header and wrapped long food name scale without overflow.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(find.text('Odpolední svačina'), findsOneWidget);
+    expect(find.text('Kuřecí miska s quinoou a avokádem'), findsOneWidget);
 
     // Ensure the summary card is in view on a short 568px screen, then switch to Expenditure view.
     await tester.ensureVisible(find.byType(PageView));
@@ -1046,7 +1184,7 @@ void main() {
     );
     expect(find.text('ostatní 250 ml'), findsOneWidget);
 
-    // Fluid-counted entry renders with softBlue background while solid food uses cardBg.
+    // Fluid-counted entry renders with fluidEntryBg and droplet icon while solid food uses foodCardBg.
     final appleMaterial = tester.widget<Material>(
       find
           .descendant(
@@ -1063,8 +1201,29 @@ void main() {
           )
           .first,
     );
-    expect(appleMaterial.color, AppColors.cardBg);
-    expect(milkMaterial.color, AppColors.softBlue);
+    expect(appleMaterial.color, AppColors.foodCardBg);
+    expect(milkMaterial.color, AppColors.fluidEntryBg);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('diary_food_item_11')),
+        matching: find.byIcon(Icons.water_drop),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('diary_food_item_10')),
+        matching: find.byIcon(Icons.water_drop),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('diary_food_item_10')),
+        matching: find.byIcon(Icons.edit_outlined),
+      ),
+      findsOneWidget,
+    );
 
     // 1. Short/partial swipe left (< 55% of ~372px width -> ~-120px) and right swipe must NOT delete.
     final appleDismissible =
@@ -1696,7 +1855,7 @@ void main() {
     await tester.pumpWidget(createDiaryApp(initialDate: DateTime(2026, 10, 28)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Vlastní'));
+    await tester.tap(find.text('Vytvořit jídlo'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Domácí kaše'));
     await tester.pumpAndSettle();
@@ -1710,7 +1869,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DiaryMainScreen), findsOneWidget);
-    expect(find.text('Středa 28. října'), findsOneWidget);
+    expect(find.text('St 28. října'), findsOneWidget);
     expect(find.text('Domácí kaše'), findsOneWidget);
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
 
@@ -1736,7 +1895,7 @@ void main() {
 
     final todayYear = DateTime.now().year;
     expect(find.byType(DiaryMainScreen), findsOneWidget);
-    expect(find.text('$todayYear · Dnes'), findsOneWidget);
+    expect(find.text('$todayYear'), findsOneWidget);
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
   });
 }

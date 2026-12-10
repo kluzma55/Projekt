@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:calculate/database/user_database.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
 import 'package:calculate/models/tables/activity.dart';
@@ -9,6 +12,7 @@ import 'package:calculate/services/diary_entry_service.dart';
 import 'package:calculate/services/food_search_service.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/daily_progress_rings.dart';
+import 'package:calculate/widgets/daily_summary_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -559,15 +563,130 @@ void main() {
     expect(zeroAll.otherProgress, 0.0);
   });
 
+  test('IntakeRingsWidget.computeCalorieProgress handles below, exact, and over-goal kcal',
+      () {
+    final under = IntakeRingsWidget.computeCalorieProgress(
+      eatenKcal: 972,
+      goalKcal: 1950,
+    );
+    expect(under.isOverGoal, isFalse);
+    expect(under.deltaKcal, 978);
+    expect(under.baseProgress, closeTo(972 / 1950, 1e-6));
+    expect(under.overProgress, 0.0);
+
+    final exact = IntakeRingsWidget.computeCalorieProgress(
+      eatenKcal: 1950.4,
+      goalKcal: 1950,
+    );
+    expect(exact.isOverGoal, isFalse);
+    expect(exact.deltaKcal, 0);
+    expect(exact.baseProgress, 1.0);
+    expect(exact.overProgress, 0.0);
+
+    final over = IntakeRingsWidget.computeCalorieProgress(
+      eatenKcal: 2340,
+      goalKcal: 1950,
+    );
+    expect(over.isOverGoal, isTrue);
+    expect(over.deltaKcal, 390);
+    expect(over.baseProgress, 1.0);
+    expect(over.overProgress, closeTo(390 / 1950, 1e-6));
+
+    final overDouble = IntakeRingsWidget.computeCalorieProgress(
+      eatenKcal: 4500,
+      goalKcal: 1950,
+    );
+    expect(overDouble.isOverGoal, isTrue);
+    expect(overDouble.deltaKcal, 2550);
+    expect(overDouble.baseProgress, 1.0);
+    expect(overDouble.overProgress, 1.0);
+  });
+
   testWidgets(
-      'Summary card aligns ring and legend symmetrically using AppEqualRow on both pages',
+      'IntakeRingsWidget and ExpenditureRingWidget display +over přes cíl when over caloric goal, while water over goal keeps kcal zbývá',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+
+    // 1. Water over goal (3.0 / 2.0 L), calories under goal (1000 / 1950 kcal) -> still kcal zbývá.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: IntakeRingsWidget(
+            eatenKcal: 1000,
+            goalKcal: 1950,
+            waterLiters: 2.5,
+            otherDrinksLiters: 0.5,
+            goalLiters: 2.0,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('950'), findsOneWidget);
+    expect(find.text('kcal zbývá'), findsOneWidget);
+    expect(find.text('přes cíl'), findsNothing);
+
+    // 2. Exact caloric goal (1950 / 1950 kcal) -> 0 kcal zbývá.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: IntakeRingsWidget(
+            eatenKcal: 1950,
+            goalKcal: 1950,
+            waterLiters: 1.0,
+            otherDrinksLiters: 0.0,
+            goalLiters: 2.0,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('kcal zbývá'), findsOneWidget);
+    expect(find.text('přes cíl'), findsNothing);
+
+    // 3. Over caloric goal (2300 / 1950 kcal) -> +350 přes cíl.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: IntakeRingsWidget(
+            eatenKcal: 2300,
+            goalKcal: 1950,
+            waterLiters: 1.5,
+            otherDrinksLiters: 0.5,
+            goalLiters: 2.0,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('+350'), findsOneWidget);
+    expect(find.text('přes cíl'), findsOneWidget);
+    expect(find.text('kcal zbývá'), findsNothing);
+
+    // 4. Expenditure over goal (1700 + 1050 = 2750 / 2500 kcal) -> +250 přes cíl.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ExpenditureRingWidget(
+            basalKcal: 1700,
+            activityKcal: 1050,
+            goalKcal: 2500,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('+250'), findsOneWidget);
+    expect(find.text('přes cíl'), findsOneWidget);
+    expect(find.text('kcal zbývá'), findsNothing);
+  });
+
+  testWidgets(
+      'Summary card aligns card edges with screen inset, peeks adjacent card, and centers expenditure columns',
       (WidgetTester tester) async {
     setPhoneSurface(tester);
     await tester.pumpWidget(createTestApp());
     await tester.pumpAndSettle();
 
-    final cardFinder = find.ancestor(
-      of: find.byType(PageView),
+    final intakeCardFinder = find.ancestor(
+      of: find.text('Můj denní příjem'),
       matching: find.byWidgetPredicate(
         (w) =>
             w is Container &&
@@ -575,8 +694,24 @@ void main() {
             (w.decoration! as BoxDecoration).color == AppColors.lightGreen,
       ),
     );
-    final cardRect = tester.getRect(cardFinder.first);
+    final expenditureCardFinder = find.ancestor(
+      of: find.text('Můj denní výdej'),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is Container &&
+            w.decoration is BoxDecoration &&
+            (w.decoration! as BoxDecoration).color == AppColors.lightGreen,
+      ),
+    );
+    final cardRect = tester.getRect(intakeCardFinder.first);
+    final peekRect = tester.getRect(expenditureCardFinder.first);
     final ringRect = tester.getRect(find.byType(IntakeRingsWidget));
+
+    expect(cardRect.left, closeTo(20.0, 1.0));
+    expect(cardRect.right, closeTo(412.0 - 20.0, 1.0));
+    // Adjacent Expenditure card peeks out at the right edge of the 412px screen.
+    expect(peekRect.left, greaterThan(cardRect.right));
+    expect(peekRect.left, lessThan(412.0));
 
     final kcalTextFinder = find.byWidgetPredicate(
       (w) => w is RichText && w.text.toPlainText().contains('/ 1950 kcal'),
@@ -590,15 +725,46 @@ void main() {
     final leftGap = ringRect.left - cardRect.left;
     final middleGap = kcalColumnRect.left - ringRect.right;
     final rightGap = cardRect.right - kcalColumnRect.right;
-    expect(leftGap, closeTo(18.0, 1.0));
-    expect(middleGap, greaterThan(18.0));
-    expect(rightGap, greaterThanOrEqualTo(18.0));
+    expect(leftGap, closeTo(16.0, 1.0));
+    expect(middleGap, closeTo(16.0, 1.0));
+    expect(rightGap, closeTo(16.0, 1.0));
+
+    final macroBarFinder = find
+        .descendant(
+          of: intakeCardFinder.first,
+          matching: find.byType(LinearProgressIndicator),
+        )
+        .first;
+    final macroBarRect = tester.getRect(macroBarFinder);
+    final macroColumnRect = tester.getRect(
+      find
+          .ancestor(
+            of: macroBarFinder,
+            matching: find.byType(Column),
+          )
+          .first,
+    );
+    final dotRect = tester.getRect(
+      find
+          .descendant(
+            of: intakeCardFinder.first,
+            matching: find.byType(AnimatedContainer),
+          )
+          .first,
+    );
+    final gapAboveDots = dotRect.top - macroBarRect.bottom;
+    final gapBelowDots = cardRect.bottom - dotRect.bottom;
+    final ringsRowBottom = math.max(ringRect.bottom, kcalColumnRect.bottom);
+    expect(macroColumnRect.top - ringsRowBottom, closeTo(10.0, 1.5));
+    expect(gapAboveDots, closeTo(8.0, 0.5));
+    expect(gapBelowDots, closeTo(gapAboveDots, 0.5));
 
     // Swipe to Expenditure card and ensure clean layout + balanced column split.
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
     await tester.pumpAndSettle();
 
-    final expCardRect = tester.getRect(cardFinder.first);
+    final expCardRect = tester.getRect(expenditureCardFinder.first);
+    final intakePeekRect = tester.getRect(intakeCardFinder.first);
     final expRingRect = tester.getRect(find.byType(ExpenditureRingWidget));
     final expColumnRect = tester.getRect(
       find
@@ -609,9 +775,13 @@ void main() {
           .first,
     );
 
-    expect(expRingRect.left - expCardRect.left, closeTo(18.0, 1.0));
-    expect(expColumnRect.left - expRingRect.right, greaterThan(18.0));
-    expect(expCardRect.right - expColumnRect.right, greaterThanOrEqualTo(18.0));
+    expect(expCardRect.left, closeTo(20.0, 1.0));
+    expect(expCardRect.right, closeTo(412.0 - 20.0, 1.0));
+    expect(intakePeekRect.right, greaterThan(0.0));
+    expect(intakePeekRect.right, lessThan(expCardRect.left));
+    expect(expRingRect.left - expCardRect.left, closeTo(16.0, 1.0));
+    expect(expColumnRect.left - expRingRect.right, closeTo(16.0, 1.0));
+    expect(expCardRect.right - expColumnRect.right, closeTo(16.0, 1.0));
 
     // Bottom expenditure columns center their labels and calorie totals.
     final basalDotRect = tester.getRect(
@@ -622,7 +792,7 @@ void main() {
           )
           .first,
     );
-    final basalValueRect = tester.getRect(find.text('0 kcal').at(1));
+    final basalValueRect = tester.getRect(find.text('0 kcal').at(0));
     expect(basalValueRect.center.dx, closeTo(basalDotRect.center.dx, 1.0));
 
     final actDotRect = tester.getRect(
@@ -633,8 +803,21 @@ void main() {
           )
           .first,
     );
-    final actValueRect = tester.getRect(find.text('0 kcal').at(2));
+    final actValueRect = tester.getRect(find.text('0 kcal').at(1));
     expect(actValueRect.center.dx, closeTo(actDotRect.center.dx, 1.0));
+
+    final expDotsRect = tester.getRect(
+      find
+          .descendant(
+            of: expenditureCardFinder.first,
+            matching: find.byType(AnimatedContainer),
+          )
+          .first,
+    );
+    final gapAboveExpLegend = basalDotRect.top - expRingRect.bottom;
+    final gapBelowExpLegend = expDotsRect.top - basalValueRect.bottom;
+    expect(gapAboveExpLegend, greaterThan(4.0));
+    expect(gapBelowExpLegend, closeTo(gapAboveExpLegend, 1.0));
   });
 
   testWidgets('Pitný režim bottom sheet opens number keyboard on tap and unfocuses when tapped outside',
@@ -700,7 +883,7 @@ void main() {
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
 
     // 2. Catalog activity flow
-    await tester.tap(find.text('Zapsat aktivity'));
+    await tester.tap(find.text('Zapsat aktivitu'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Běh');
     await tester.pumpAndSettle();
@@ -714,7 +897,7 @@ void main() {
     expect(find.text('Aktivita byla zapsána do deníku.'), findsOneWidget);
 
     // 3. Custom activity flow
-    await tester.tap(find.text('Zapsat aktivity'));
+    await tester.tap(find.text('Zapsat aktivitu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Vlastní aktivita'));
     await tester.pumpAndSettle();
@@ -726,5 +909,493 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Aktivita byla zapsána do deníku.'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Fluid and expenditure rings draw rounded ends with first segment overlapping second',
+      (WidgetTester tester) async {
+    Future<Color> samplePainterPixel(
+      CustomPainter painter, {
+      required Size size,
+      required double radius,
+      required double angle,
+    }) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      painter.paint(canvas, size);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(size.width.toInt(), size.height.toInt());
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final x = (size.width / 2 + radius * math.cos(angle)).floor();
+      final y = (size.height / 2 + radius * math.sin(angle)).floor();
+      final offset = (y * size.width.toInt() + x) * 4;
+      return Color.fromARGB(
+        bytes.getUint8(offset + 3),
+        bytes.getUint8(offset),
+        bytes.getUint8(offset + 1),
+        bytes.getUint8(offset + 2),
+      );
+    }
+
+    Future<CustomPainter> pumpAndExtractPainter(Widget widget) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: widget)));
+      final customPaint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byWidget(widget),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      return customPaint.painter!;
+    }
+
+    const size = Size(132, 132);
+    const startAngle = -math.pi / 2;
+
+    // 1. Intake inner fluid ring (water 50% + other 25%):
+    //    - Just past 6 o'clock (pi/2), water's rounded end overlaps other.
+    //    - Just past 9 o'clock (pi), other's far end has a rounded cap.
+    const innerRadius = (132 - 8.5) / 2 - 14;
+    final fluidPainter = await pumpAndExtractPainter(
+      const IntakeRingsWidget(
+        eatenKcal: 0,
+        goalKcal: 1950,
+        waterLiters: 1.0,
+        otherDrinksLiters: 0.5,
+        goalLiters: 2.0,
+      ),
+    );
+    await tester.runAsync(() async {
+      final atWaterOverOther = await samplePainterPixel(
+        fluidPainter,
+        size: size,
+        radius: innerRadius,
+        angle: math.pi / 2 + 0.04,
+      );
+      final atOtherEndCap = await samplePainterPixel(
+        fluidPainter,
+        size: size,
+        radius: innerRadius,
+        angle: math.pi + 0.04,
+      );
+      expect(atWaterOverOther, AppColors.waterBlue);
+      expect(atOtherEndCap, AppColors.lightBlue);
+    });
+
+    // 2. Expenditure ring single segment (only activity 25%): both ends rounded.
+    const expRadius = (132 - 9.5) / 2;
+    final activityOnlyPainter = await pumpAndExtractPainter(
+      const ExpenditureRingWidget(
+        basalKcal: 0,
+        activityKcal: 625,
+        goalKcal: 2500,
+      ),
+    );
+    await tester.runAsync(() async {
+      final atStartCap = await samplePainterPixel(
+        activityOnlyPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle - 0.03,
+      );
+      final atEndCap = await samplePainterPixel(
+        activityOnlyPainter,
+        size: size,
+        radius: expRadius,
+        angle: 0.0 + 0.03,
+      );
+      expect(atStartCap, AppColors.activityRed);
+      expect(atEndCap, AppColors.activityRed);
+    });
+
+    // 3. Expenditure ring at 100% (basal 74% + activity 26%):
+    //    - Basal rounds over activity at the 74% seam.
+    //    - Activity rounds over basal's start back at 12 o'clock.
+    final fullExpPainter = await pumpAndExtractPainter(
+      const ExpenditureRingWidget(
+        basalKcal: 1850,
+        activityKcal: 650,
+        goalKcal: 2500,
+      ),
+    );
+    await tester.runAsync(() async {
+      final seamAngle = startAngle + 0.74 * 2 * math.pi;
+      final atBasalOverActivity = await samplePainterPixel(
+        fullExpPainter,
+        size: size,
+        radius: expRadius,
+        angle: seamAngle + 0.03,
+      );
+      final atActivityWrapCap = await samplePainterPixel(
+        fullExpPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 0.03,
+      );
+      expect(atBasalOverActivity, AppColors.activityAmber);
+      expect(atActivityWrapCap, AppColors.activityRed);
+    });
+
+    // 4. Over-goal expenditure ring:
+    //    - Small overflow (+88): 12:00 activity cap stays solid activityRed (no
+    //      dark stripe on activity), while amber shows activityRed stripes.
+    //    - Wraps into red without reaching 12:00: overflowed red shows
+    //      activityOverRed stripes while 12:00 end cap remains solid activityRed.
+    //    - Wraps to the end of red (+11651): 12:00 wrap cap shows activityOverRed.
+    const stepAngle = (2 * math.pi) / 44;
+    final earlyOverPainter = await pumpAndExtractPainter(
+      const ExpenditureRingWidget(
+        basalKcal: 1850,
+        activityKcal: 738,
+        goalKcal: 2500,
+      ),
+    );
+    await tester.runAsync(() async {
+      final atTopWrapCap = await samplePainterPixel(
+        earlyOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle,
+      );
+      final firstAmberStripe = await samplePainterPixel(
+        earlyOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + stepAngle,
+      );
+      expect(atTopWrapCap, AppColors.activityRed);
+      expect(firstAmberStripe, AppColors.activityRed);
+    });
+
+    final midRedOverPainter = await pumpAndExtractPainter(
+      const ExpenditureRingWidget(
+        basalKcal: 1850,
+        activityKcal: 2775,
+        goalKcal: 2500,
+      ),
+    );
+    await tester.runAsync(() async {
+      final atTopWrapCapBeforeEnd = await samplePainterPixel(
+        midRedOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle,
+      );
+      final stripeInOverflowedRed = await samplePainterPixel(
+        midRedOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 35 * stepAngle,
+      );
+      final pastOverflowInRed = await samplePainterPixel(
+        midRedOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 40 * stepAngle,
+      );
+      expect(atTopWrapCapBeforeEnd, AppColors.activityRed);
+      expect(stripeInOverflowedRed, AppColors.activityOverRed);
+      expect(pastOverflowInRed, AppColors.activityRed);
+    });
+
+    final moderateOverPainter = await pumpAndExtractPainter(
+      const ExpenditureRingWidget(
+        basalKcal: 1850,
+        activityKcal: 1150,
+        goalKcal: 2500,
+      ),
+    );
+    await tester.runAsync(() async {
+      final onStripe = await samplePainterPixel(
+        moderateOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 4 * stepAngle,
+      );
+      final betweenStripes = await samplePainterPixel(
+        moderateOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 4.5 * stepAngle,
+      );
+      final pastOver = await samplePainterPixel(
+        moderateOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 0.50 * 2 * math.pi,
+      );
+      final outsideInner = await samplePainterPixel(
+        moderateOverPainter,
+        size: size,
+        radius: expRadius - 9.5 / 2 - 1.5,
+        angle: startAngle + 4 * stepAngle,
+      );
+      final outsideOuter = await samplePainterPixel(
+        moderateOverPainter,
+        size: size,
+        radius: expRadius + 9.5 / 2 + 1.5,
+        angle: startAngle + 4 * stepAngle,
+      );
+      expect(onStripe, AppColors.activityRed);
+      expect(betweenStripes, AppColors.activityAmber);
+      expect(pastOver, AppColors.activityAmber);
+      expect(outsideInner.a, 0.0);
+      expect(outsideOuter.a, 0.0);
+    });
+
+    final extremeOverPainter = await pumpAndExtractPainter(
+      const ExpenditureRingWidget(
+        basalKcal: 1850,
+        activityKcal: 12301,
+        goalKcal: 2500,
+      ),
+    );
+    await tester.runAsync(() async {
+      final stripeAtTopWrapCap = await samplePainterPixel(
+        extremeOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle,
+      );
+      final stripeInAmber = await samplePainterPixel(
+        extremeOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 5 * stepAngle,
+      );
+      final outsideInnerInAmber = await samplePainterPixel(
+        extremeOverPainter,
+        size: size,
+        radius: expRadius - 9.5 / 2 - 1.5,
+        angle: startAngle + 5 * stepAngle,
+      );
+      final stripeInRed = await samplePainterPixel(
+        extremeOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 38 * stepAngle,
+      );
+      final gapInRed = await samplePainterPixel(
+        extremeOverPainter,
+        size: size,
+        radius: expRadius,
+        angle: startAngle + 38.5 * stepAngle,
+      );
+      expect(stripeAtTopWrapCap, AppColors.activityOverRed);
+      expect(stripeInAmber, AppColors.activityRed);
+      expect(outsideInnerInAmber.a, 0.0);
+      expect(stripeInRed, AppColors.activityOverRed);
+      expect(gapInRed, AppColors.activityRed);
+    });
+  });
+
+  testWidgets(
+      'Macro progress bars stay unstriped at or below goal and render clipped darker stripes when over goal',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+
+    // 1. At or below goal: none of the macro bars render an overlay CustomPaint.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DailySummaryCard(
+            currentPage: 0,
+            eatenKcal: 1200,
+            goalIntakeKcal: 1950,
+            waterLiters: 1.0,
+            otherDrinksLiters: 0.0,
+            goalLiters: 2.0,
+            proteinGrams: 120,
+            proteinGoal: 120,
+            carbsGrams: 100,
+            carbsGoal: 225,
+            fatGrams: 30,
+            fatGoal: 65,
+            basalKcal: 1850,
+            activityKcal: 0,
+            goalExpenditureKcal: 2500,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final barClipFinder = find.descendant(
+      of: find.byType(PageView),
+      matching: find.byType(ClipRRect),
+    );
+    expect(barClipFinder, findsNWidgets(3));
+    expect(
+      find.descendant(of: barClipFinder, matching: find.byType(Positioned)),
+      findsNothing,
+    );
+
+    // 2. Protein 180/120g (+50%), carbs 450/225g (+100%), fat 65/65g (exact):
+    //    only protein and carbs bars render clipped stripe overlays.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: DailySummaryCard(
+            currentPage: 0,
+            eatenKcal: 2700,
+            goalIntakeKcal: 1950,
+            waterLiters: 1.0,
+            otherDrinksLiters: 0.0,
+            goalLiters: 2.0,
+            proteinGrams: 180,
+            proteinGoal: 120,
+            carbsGrams: 450,
+            carbsGoal: 225,
+            fatGrams: 65,
+            fatGoal: 65,
+            basalKcal: 1850,
+            activityKcal: 0,
+            goalExpenditureKcal: 2500,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final stripeOverlaySlots = find.descendant(
+      of: barClipFinder,
+      matching: find.byType(Positioned),
+    );
+    expect(stripeOverlaySlots, findsNWidgets(2));
+    expect(
+      find.descendant(
+        of: barClipFinder.at(2),
+        matching: find.byType(Positioned),
+      ),
+      findsNothing,
+    );
+    final overlayPainters = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: stripeOverlaySlots,
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .toList();
+    expect(overlayPainters, hasLength(2));
+
+    // Verify pixels rendered by the protein stripe painter stay inside [0..0.5w]
+    // and [0..h] bounds.
+    const barSize = Size(100, 4);
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      overlayPainters[0].painter!.paint(canvas, barSize);
+      final image = await recorder
+          .endRecording()
+          .toImage(barSize.width.toInt(), barSize.height.toInt() + 4);
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+
+      Color readPixel(int x, int y) {
+        final offset = (y * barSize.width.toInt() + x) * 4;
+        return Color.fromARGB(
+          bytes.getUint8(offset + 3),
+          bytes.getUint8(offset),
+          bytes.getUint8(offset + 1),
+          bytes.getUint8(offset + 2),
+        );
+      }
+
+      // Stripe at x=1.5 passes through (4.31, 1.5) inside pixel (4, 1); gap at (7, 1);
+      // past 50% at (75, 1); outside bar height at (4, 5).
+      expect(readPixel(4, 1), AppColors.macroProteinOver);
+      expect(readPixel(7, 1).a, 0.0);
+      expect(readPixel(75, 1).a, 0.0);
+      expect(readPixel(4, 5).a, 0.0);
+    });
+  });
+
+  testWidgets(
+      'Summary card dividers on Intake and Expenditure share identical dimensions and pixel-snapped rendering',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+
+    Future<(CustomPaint, Size)> extractDivider(int page) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DailySummaryCard(
+              currentPage: page,
+              eatenKcal: 500,
+              goalIntakeKcal: 1950,
+              waterLiters: 0.5,
+              otherDrinksLiters: 0.2,
+              goalLiters: 2.0,
+              proteinGrams: 30,
+              proteinGoal: 120,
+              carbsGrams: 50,
+              carbsGoal: 225,
+              fatGrams: 15,
+              fatGoal: 65,
+              basalKcal: 1850,
+              activityKcal: 200,
+              goalExpenditureKcal: 2500,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dividerBox = find
+          .descendant(
+            of: find.byType(PageView),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is SizedBox &&
+                  w.height == 14 &&
+                  w.child is CustomPaint,
+            ),
+          )
+          .first;
+      final size = tester.getSize(dividerBox);
+      final customPaint = tester.widget<CustomPaint>(
+        find.descendant(of: dividerBox, matching: find.byType(CustomPaint)),
+      );
+      return (customPaint, size);
+    }
+
+    final (intakeDivider, intakeSize) = await extractDivider(0);
+    final (expDivider, expSize) = await extractDivider(1);
+
+    expect(expSize, intakeSize);
+    expect(expDivider.painter.runtimeType, intakeDivider.painter.runtimeType);
+
+    // At fractional DPR (2.625x) and fractional y offsets (0.0 vs 10.9),
+    // both dividers snap to identical physical pixel rows and opacity.
+    await tester.runAsync(() async {
+      Future<List<int>> sampleColumnAlphas(
+        CustomPainter painter,
+        Size size,
+        double yOffset,
+      ) async {
+        const dpr = 2.625;
+        const imgHeight = 90;
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        canvas.scale(dpr, dpr);
+        canvas.translate(0, yOffset);
+        painter.paint(canvas, size);
+        final image = await recorder.endRecording().toImage(10, imgHeight);
+        final bytes =
+            (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        final alphas = <int>[];
+        for (int y = 0; y < imgHeight; y++) {
+          final a = bytes.getUint8((y * 10 + 5) * 4 + 3);
+          if (a > 0) alphas.add(a);
+        }
+        return alphas;
+      }
+
+      final intakeAlphas =
+          await sampleColumnAlphas(intakeDivider.painter!, intakeSize, 0.0);
+      final expAlphas =
+          await sampleColumnAlphas(expDivider.painter!, expSize, 10.9);
+      expect(intakeAlphas, hasLength(3));
+      expect(expAlphas, intakeAlphas);
+    });
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
@@ -6,7 +8,8 @@ import 'primitives/app_card.dart';
 import 'primitives/app_search_states.dart';
 import 'primitives/app_swipe_to_delete.dart';
 
-/// Display data for a single row inside [DiaryCollapsibleSectionCard].
+/// Display data for a single row inside [DiaryCollapsibleSectionCard] or
+/// [DiaryStickySection].
 class DiaryEntryItemData {
   final String title;
   final String subtitle;
@@ -17,6 +20,11 @@ class DiaryEntryItemData {
   final IconData? leadingIcon;
   final Color? iconBgColor;
   final Color? iconColor;
+  final IconData? inlineBadgeIcon;
+  final Color? inlineBadgeColor;
+  final String? inlineBadgeLabel;
+  final IconData? trailingIcon;
+  final Color? trailingIconColor;
   final VoidCallback? onTap;
   final Key? dismissKey;
   final ConfirmDismissCallback? confirmDismiss;
@@ -32,11 +40,171 @@ class DiaryEntryItemData {
     this.leadingIcon,
     this.iconBgColor,
     this.iconColor,
+    this.inlineBadgeIcon,
+    this.inlineBadgeColor,
+    this.inlineBadgeLabel,
+    this.trailingIcon,
+    this.trailingIconColor,
     this.onTap,
     this.dismissKey,
     this.confirmDismiss,
     this.onDismissed,
   });
+}
+
+/// Reusable sticky-header sliver section for diary categories (e.g., "Snídaně",
+/// "Oběd", "Aktivity").
+///
+/// Renders a flat pinned header with a vertical accent bar, section title, and
+/// calorie total above rounded entry rows separated by [rowGap].
+class DiaryStickySection extends StatelessWidget {
+  final String title;
+  final String totalKcalText;
+  final Color accentColor;
+  final Color headerBackgroundColor;
+  final List<DiaryEntryItemData> items;
+  final EdgeInsetsGeometry horizontalPadding;
+  final double rowBorderRadius;
+  final double rowGap;
+  final double bottomSpacing;
+
+  const DiaryStickySection({
+    super.key,
+    required this.title,
+    required this.totalKcalText,
+    this.accentColor = AppColors.green,
+    this.headerBackgroundColor = AppColors.background,
+    required this.items,
+    this.horizontalPadding = const EdgeInsets.symmetric(
+      horizontal: AppSpacing.pageHorizontal,
+    ),
+    this.rowBorderRadius = 10.0,
+    this.rowGap = 4.0,
+    this.bottomSpacing = 8.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final headerExtent = math.max(36.0, textScaler.scale(20.0) + 16.0);
+    final barHeight = math.max(18.0, textScaler.scale(15.0));
+
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _DiaryStickyHeaderDelegate(
+            title: title,
+            totalKcalText: totalKcalText,
+            accentColor: accentColor,
+            backgroundColor: headerBackgroundColor,
+            horizontalPadding: horizontalPadding,
+            extent: headerExtent,
+            barHeight: barHeight,
+          ),
+        ),
+        SliverPadding(
+          padding: horizontalPadding.add(
+            EdgeInsets.only(bottom: bottomSpacing),
+          ),
+          sliver: SliverList.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => SizedBox(height: rowGap),
+            itemBuilder: (_, index) => DiaryEntryRow(
+              item: items[index],
+              borderRadius: rowBorderRadius,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DiaryStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final String title;
+  final String totalKcalText;
+  final Color accentColor;
+  final Color backgroundColor;
+  final EdgeInsetsGeometry horizontalPadding;
+  final double extent;
+  final double barHeight;
+
+  const _DiaryStickyHeaderDelegate({
+    required this.title,
+    required this.totalKcalText,
+    required this.accentColor,
+    required this.backgroundColor,
+    required this.horizontalPadding,
+    required this.extent,
+    required this.barHeight,
+  });
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(
+      color: backgroundColor,
+      padding: horizontalPadding,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: barHeight,
+            decoration: BoxDecoration(
+              color: accentColor,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.darkGreen,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.smallGap),
+          Text(
+            '$totalKcalText kcal',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: accentColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _DiaryStickyHeaderDelegate oldDelegate) {
+    return oldDelegate.title != title ||
+        oldDelegate.totalKcalText != totalKcalText ||
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.horizontalPadding != horizontalPadding ||
+        oldDelegate.extent != extent ||
+        oldDelegate.barHeight != barHeight;
+  }
 }
 
 /// Expandable diary section card (e.g., "Snídaně", "Oběd", "Aktivity").
@@ -167,7 +335,7 @@ class _DiaryCollapsibleSectionCardState
                         thickness: 1,
                         color: AppColors.border,
                       ),
-                    _DiaryEntryRow(item: widget.items[i]),
+                    DiaryEntryRow(item: widget.items[i]),
                   ],
                 ],
               ),
@@ -178,18 +346,27 @@ class _DiaryCollapsibleSectionCardState
   }
 }
 
-class _DiaryEntryRow extends StatelessWidget {
+/// Reusable diary entry row supporting optional leading icon, inline badge
+/// (such as a hydration droplet), trailing edit icon, and swipe-to-delete.
+class DiaryEntryRow extends StatelessWidget {
   final DiaryEntryItemData item;
+  final double borderRadius;
+  final EdgeInsetsGeometry padding;
 
-  const _DiaryEntryRow({required this.item});
+  const DiaryEntryRow({
+    super.key,
+    required this.item,
+    this.borderRadius = 0.0,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: AppSpacing.cardPadding,
+      vertical: 10,
+    ),
+  });
 
   @override
   Widget build(BuildContext context) {
     final rowContent = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.cardPadding,
-        vertical: 10,
-      ),
+      padding: padding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -223,13 +400,38 @@ class _DiaryEntryRow extends StatelessWidget {
                     color: AppColors.darkGreen,
                   ),
                 ),
-                Text(
-                  item.subtitle,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.muted,
+                if (item.inlineBadgeIcon == null)
+                  Text(
+                    item.subtitle,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.summaryMuted,
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.subtitle,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.summaryMuted,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        item.inlineBadgeIcon,
+                        size: 15,
+                        color: item.inlineBadgeColor ?? AppColors.fluidEntryIcon,
+                        semanticLabel: item.inlineBadgeLabel,
+                      ),
+                    ],
                   ),
-                ),
               ],
             ),
           ),
@@ -248,15 +450,23 @@ class _DiaryEntryRow extends StatelessWidget {
                 TextSpan(
                   text: item.unitLabel,
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.muted,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.summaryMuted,
                   ),
                 ),
               ],
             ),
             maxLines: 1,
           ),
+          if (item.trailingIcon != null) ...[
+            const SizedBox(width: 8),
+            Icon(
+              item.trailingIcon,
+              size: 16,
+              color: item.trailingIconColor ?? AppColors.summaryMuted,
+            ),
+          ],
         ],
       ),
     );
@@ -269,20 +479,27 @@ class _DiaryEntryRow extends StatelessWidget {
             child: rowContent,
           );
 
+    final Widget result;
     if (item.dismissKey == null ||
         (item.onDismissed == null && item.confirmDismiss == null)) {
-      return Material(
+      result = Material(
         color: rowColor,
+        child: interactiveRow,
+      );
+    } else {
+      result = AppSwipeToDelete(
+        dismissKey: item.dismissKey!,
+        backgroundColor: rowColor,
+        confirmDismiss: item.confirmDismiss,
+        onDismissed: item.onDismissed,
         child: interactiveRow,
       );
     }
 
-    return AppSwipeToDelete(
-      dismissKey: item.dismissKey!,
-      backgroundColor: rowColor,
-      confirmDismiss: item.confirmDismiss,
-      onDismissed: item.onDismissed,
-      child: interactiveRow,
+    if (borderRadius <= 0) return result;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: result,
     );
   }
 }
