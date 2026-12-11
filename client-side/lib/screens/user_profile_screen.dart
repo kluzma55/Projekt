@@ -226,6 +226,28 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return true;
   }
 
+  void _showPlaceholder(String featureName) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('$featureName – funkce bude doplněna později.'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  String _goalDirectionLabel(UserProfile? profile) {
+    final target = profile?.targetWeightKg;
+    if (profile == null || target == null || target == profile.weightKg) {
+      return 'Udržet aktuální váhu';
+    }
+    if (target < profile.weightKg) {
+      return 'Pozvolna zhubnout';
+    }
+    return 'Pozvolna přibrat';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppFormScaffold(
@@ -251,6 +273,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               child: const Text('Zkusit znovu'),
             ),
           ] else ...[
+            _buildGuestAccountCard(),
+            const SizedBox(height: AppSpacing.sectionGap),
             Form(
               key: _personalForm,
               autovalidateMode: _personalSubmitted
@@ -300,7 +324,93 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ],
             ),
             _buildGoals(),
+            const SizedBox(height: AppSpacing.sectionLarge),
+            const Text('Správa a pomoc', style: AppTextStyles.sectionTitle),
+            const SizedBox(height: AppSpacing.itemGap),
+            _buildManagementCard(),
+            const SizedBox(height: AppSpacing.sectionGap),
+            _buildHighlightActionCard(
+              icon: Icons.verified_user_outlined,
+              title: 'Aplikace bez reklam',
+              subtitle: 'Odstraň reklamy za poplatek.',
+              actionLabel: 'Zobrazit nabídku',
+              onTap: () => _showPlaceholder('Aplikace bez reklam'),
+            ),
+            const SizedBox(height: AppSpacing.itemGap),
+            _buildHighlightActionCard(
+              icon: Icons.favorite_border,
+              title: 'Dobrovolný příspěvek',
+              subtitle: 'Podpoř vývoj aplikace. Je to na tobě.',
+              actionLabel: 'Přispět na vývoj',
+              onTap: () => _showPlaceholder('Dobrovolný příspěvek'),
+            ),
           ],
+        ],
+      ),
+    );
+  }
+
+Widget _buildGuestAccountCard() {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const CircleAvatar(
+                radius: 22,
+                backgroundColor: AppColors.lightGreen,
+                foregroundColor: AppColors.green,
+                child: Icon(Icons.person_outline, size: 24),
+              ),
+              const SizedBox(width: AppSpacing.itemGap),
+              const Expanded(
+                child: Text(
+                  'Pokračuješ bez účtu',
+                  style: AppTextStyles.sectionTitle,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.smallGap),
+          const Text(
+            'Při ztrátě zařízení přijdete o své záznamy.',
+            style: AppTextStyles.bodyMuted,
+          ),
+          const SizedBox(height: AppSpacing.itemGap),
+          AppEqualRow(
+            gap: AppSpacing.smallGap,
+            children: [
+              FilledButton(
+                onPressed: () => _showPlaceholder('Registrace'),
+                style: FilledButton.styleFrom(
+                  textStyle: AppTextStyles.primaryButtonLabel,
+                  backgroundColor: AppColors.green,
+                  foregroundColor: AppColors.white,
+                  disabledBackgroundColor: AppColors.green,
+                  disabledForegroundColor: AppColors.white,
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                  ),
+                ),
+                child: const Text('Registrovat se'),
+              ),
+              OutlinedButton(
+                onPressed: () => _showPlaceholder('Přihlášení'),
+                style: OutlinedButton.styleFrom(
+                  textStyle: AppTextStyles.actionButtonLabel,
+                  foregroundColor: AppColors.green,
+                  side: const BorderSide(color: AppColors.green),
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                  ),
+                ),
+                child: const Text('Přihlásit se'),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -389,7 +499,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             Padding(
               padding: const EdgeInsets.all(AppSpacing.cardPadding),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.track_changes,
+                        color: AppColors.green,
+                        size: 20,
+                      ),
+                      const SizedBox(width: AppSpacing.smallGap),
+                      Expanded(
+                        child: Text(
+                          _goalDirectionLabel(profile),
+                          style: AppTextStyles.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.itemGap),
                   AppEqualRow(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -489,6 +619,104 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+Widget _buildManagementCard() {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.card - 1),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            children: [
+              _buildActionRow(
+                icon: Icons.download_outlined,
+                label: 'Export záznamů',
+                onTap: () => _showPlaceholder('Export záznamů'),
+              ),
+              const Divider(height: 1),
+              _buildActionRow(
+                icon: Icons.bug_report_outlined,
+                label: 'Nahlásit chybu',
+                onTap: () => _showPlaceholder('Nahlásit chybu'),
+              ),
+              const Divider(height: 1),
+              _buildActionRow(
+                icon: Icons.sync_alt,
+                label: 'Přejít na jiné zařízení',
+                onTap: () => _showPlaceholder('Přejít na jiné zařízení'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionRow({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      leading: Icon(icon, color: AppColors.green),
+      title: Text(
+        label,
+        style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+      onTap: _saving ? null : onTap,
+    );
+  }
+
+  Widget _buildHighlightActionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: AppColors.lightGreen,
+      borderRadius: BorderRadius.circular(AppRadii.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        onTap: _saving ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.cardPadding),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: AppColors.white,
+                foregroundColor: AppColors.green,
+                child: Icon(icon, size: 22),
+              ),
+              const SizedBox(width: AppSpacing.itemGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppTextStyles.sectionTitle),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: AppTextStyles.bodyMuted),
+                    const SizedBox(height: AppSpacing.smallGap),
+                    Text(
+                      actionLabel,
+                      style: AppTextStyles.actionButtonLabel.copyWith(
+                        color: AppColors.green,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.muted),
+            ],
+          ),
         ),
       ),
     );
