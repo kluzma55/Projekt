@@ -11,26 +11,16 @@ import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/services/search_service.dart';
 import 'package:calculate/services/food_search_service.dart';
 import 'package:calculate/services/diary_entry_service.dart';
+import 'helpers/test_database_scope.dart';
 
 void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
+  final databaseScope = TestDatabaseScope('search_and_diary_test_');
 
-  setUp(() async {
-    // First close DB (release file handles), then delete files
-    await FoodDatabase.instance.close();
-    await UserDatabase.instance.close();
-    final dbPath = await getDatabasesPath();
-    final foodFile = File(p.join(dbPath, 'food.db'));
-    final userFile = File(p.join(dbPath, 'app.db'));
-    if (await foodFile.exists()) await foodFile.delete();
-    if (await userFile.exists()) await userFile.delete();
-  });
+  setUp(databaseScope.setUp);
 
-  tearDown(() async {
-    await FoodDatabase.instance.close();
-    await UserDatabase.instance.close();
-  });
+  tearDown(databaseScope.tearDown);
 
   // ---------------------------------------------------------------------------
   // SearchService – unit tests (generic engine)
