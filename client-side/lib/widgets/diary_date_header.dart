@@ -379,16 +379,16 @@ class _DiaryDatePickerDialogState extends State<DiaryDatePickerDialog> {
     }
   }
 
+  static const int _calendarWeekCount = 6;
+  static const int _calendarCellCount = _calendarWeekCount * 7;
+
   List<DateTime> _buildCalendarGridDays() {
     final firstDayOfMonth =
         DateTime(_displayedMonth.year, _displayedMonth.month, 1);
     final leadingDays = firstDayOfMonth.weekday - 1; // 0 (Mon) .. 6 (Sun)
-    final daysInMonth =
-        DateUtils.getDaysInMonth(_displayedMonth.year, _displayedMonth.month);
-    final totalCells = ((leadingDays + daysInMonth + 6) ~/ 7) * 7;
 
     return List<DateTime>.generate(
-      totalCells,
+      _calendarCellCount,
       (index) => DateTime(
         _displayedMonth.year,
         _displayedMonth.month,

@@ -2106,4 +2106,69 @@ void main() {
     expect(dateCenterY, closeTo(prevCenterY, 0.5));
     expect(dateCenterY, closeTo(nextCenterY, 0.5));
   });
+
+  testWidgets(
+      'Calendar picker keeps constant size and arrow positions across 4-week, 5-week, and 6-week months',
+      (tester) async {
+    setPhoneSurface(tester);
+
+    // Oct 2026 has 5 calendar weeks; Aug 2026 has 6 weeks; Sep 2026 has 5 weeks;
+    // Feb 2021 has 4 weeks (Mon Feb 1 .. Sun Feb 28).
+    await tester.pumpWidget(createDiaryApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('diary_calendar_button')));
+    await tester.pumpAndSettle();
+
+    final prevBtn = find.byKey(const ValueKey('calendar_prev_month_button'));
+    final nextBtn = find.byKey(const ValueKey('calendar_next_month_button'));
+    final dialogFinder = find.byType(Dialog);
+
+    final octSize = tester.getSize(dialogFinder);
+    final octPrevRect = tester.getRect(prevBtn);
+    final octNextRect = tester.getRect(nextBtn);
+
+    // Navigate to Sep 2026 (5 weeks) -> Aug 2026 (6 weeks).
+    await tester.tap(prevBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Září 2026'), findsOneWidget);
+    expect(tester.getSize(dialogFinder), octSize);
+    expect(tester.getRect(prevBtn), octPrevRect);
+    expect(tester.getRect(nextBtn), octNextRect);
+
+    await tester.tap(prevBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('Srpen 2026'), findsOneWidget);
+    expect(tester.getSize(dialogFinder), octSize);
+    expect(tester.getRect(prevBtn), octPrevRect);
+    expect(tester.getRect(nextBtn), octNextRect);
+
+    // Also open directly on Feb 2021 (4-week month: 28 days starting Monday)
+    // and verify identical size & arrow positions.
+    await tester.tap(find.byKey(const ValueKey('calendar_close_button')));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('feb_2021_app'),
+        theme: AppTheme.light(),
+        home: DiaryMainScreen(
+          userDatabase: fakeDb,
+          foodDatabase: fakeFoodDb,
+          foodSearchService: fakeSearch,
+          diaryEntryService: fakeDiaryService,
+          initialDate: DateTime(2021, 2, 15),
+          currentDateProvider: () => fixedToday,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('diary_calendar_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Únor 2021'), findsOneWidget);
+    expect(tester.getSize(dialogFinder), octSize);
+    expect(tester.getRect(prevBtn), octPrevRect);
+    expect(tester.getRect(nextBtn), octNextRect);
+  });
 }
