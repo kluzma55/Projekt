@@ -8,6 +8,7 @@ import '../models/tables/user_profile.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_tokens.dart';
 import '../widgets/bottom_navigation.dart';
+import '../widgets/diary_date_header.dart';
 import '../widgets/primitives/app_card.dart';
 import '../widgets/primitives/app_equal_row.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
@@ -154,22 +155,29 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       builder: (_) => EditProfileGoalsDialog(
         profile: initial,
         creatingProfile: creating,
-        onSave: (profile) => _saveProfile((current) {
-          if (current == null && creating) return profile;
-          if (current == null) throw StateError('The profile no longer exists');
-          return UserProfile.fromMap({
-            ...current.toMap(),
-            'weight_kg': profile.weightKg,
-            'target_weight_kg': profile.targetWeightKg,
-            'height_cm': profile.heightCm,
-            'daily_kcal_goal': profile.dailyKcalGoal,
-            'daily_kcal_expenditure_goal': profile.dailyKcalExpenditureGoal,
-            'daily_protein_goal': profile.dailyProteinGoal,
-            'daily_carbs_goal': profile.dailyCarbsGoal,
-            'daily_fat_goal': profile.dailyFatGoal,
-            ...?personalChanges,
-          });
-        }, showErrorBanner: false),
+        onSave: (profile) => _saveProfile(
+          (current) {
+            if (current == null && creating) return profile;
+            if (current == null) {
+              throw StateError('The profile no longer exists');
+            }
+            return UserProfile.fromMap({
+              ...current.toMap(),
+              if (profile.weightKg != initial.weightKg)
+                'weight_kg': profile.weightKg,
+              'target_weight_kg': profile.targetWeightKg,
+              'height_cm': profile.heightCm,
+              'daily_kcal_goal': profile.dailyKcalGoal,
+              'daily_kcal_expenditure_goal': profile.dailyKcalExpenditureGoal,
+              'daily_protein_goal': profile.dailyProteinGoal,
+              'daily_carbs_goal': profile.dailyCarbsGoal,
+              'daily_fat_goal': profile.dailyFatGoal,
+              ...?personalChanges,
+            });
+          },
+          showErrorBanner: false,
+          weightDate: DiaryDateUtils.formatDateKey(DateTime.now()),
+        ),
       ),
     );
     if (!mounted) return;
@@ -186,6 +194,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Future<bool> _saveProfile(
     UserProfile Function(UserProfile? current) buildProfile, {
     bool showErrorBanner = true,
+    String? weightDate,
   }) async {
     if (!mounted || _saving) return false;
     setState(() => _saving = true);
@@ -193,7 +202,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     try {
       saved = _isPreview
           ? buildProfile(_profile)
-          : await _database.saveUserProfile(buildProfile);
+          : await _database.saveUserProfile(
+              buildProfile,
+              weightDate: weightDate,
+            );
     } catch (error, stackTrace) {
       final resultCode = error is DatabaseException
           ? error.getResultCode()

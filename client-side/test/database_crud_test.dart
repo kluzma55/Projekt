@@ -349,6 +349,15 @@ await userDb.insertBodyMeasurement(
               daily_water_goal_ml REAL NOT NULL
             )
           ''');
+          await db.execute('''
+            CREATE TABLE BodyMeasurement (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              date TEXT NOT NULL,
+              weight_kg REAL NOT NULL,
+              body_fat_percent REAL,
+              muscle_mass_kg REAL
+            )
+          ''');
           await db.insert('UserProfile', legacyProfile);
         },
       );

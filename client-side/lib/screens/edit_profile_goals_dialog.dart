@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/tables/body_measurement.dart';
 import '../models/tables/user_profile.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_tokens.dart';
@@ -7,18 +8,23 @@ import '../widgets/primitives/app_equal_row.dart';
 import '../widgets/primitives/app_text_field.dart';
 
 enum _GoalField {
-  weight('Aktuální váha', 'kg', '70', 1, 500),
-  target('Cílová váha', 'kg', '65', 1, 500),
+  weight(
+    'Aktuální váha',
+    'kg',
+    '70',
+    BodyMeasurement.minWeightKg,
+    BodyMeasurement.maxWeightKg,
+  ),
+  target(
+    'Cílová váha',
+    'kg',
+    '65',
+    BodyMeasurement.minWeightKg,
+    BodyMeasurement.maxWeightKg,
+  ),
   height('Výška', 'cm', '170', 30, 300),
   kcal('Denní příjem', 'kcal', '1950', 1, 20000, fractionDigits: 0),
-  expenditure(
-    'Denní výdej',
-    'kcal',
-    '2500',
-    1,
-    20000,
-    fractionDigits: 0,
-  ),
+  expenditure('Denní výdej', 'kcal', '2500', 1, 20000, fractionDigits: 0),
   protein('Bílkoviny', 'g', '120', 0, 2000),
   carbs('Sacharidy', 'g', '225', 0, 2000),
   fat('Tuky', 'g', '65', 0, 2000);
