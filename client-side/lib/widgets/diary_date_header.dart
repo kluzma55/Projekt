@@ -84,6 +84,19 @@ abstract class DiaryDateUtils {
   static String formatMonthYear(DateTime date) =>
       '${_monthsNominative[date.month - 1]} ${date.year}';
 
+  /// Formats an inclusive range, repeating the month or year when it changes.
+  static String formatDateRange(DateTime start, DateTime end) {
+    final endLabel =
+        '${end.day}. ${_monthsGenitive[end.month - 1]} ${end.year}';
+    if (start.year == end.year && start.month == end.month) {
+      return '${start.day}. – $endLabel';
+    }
+
+    final startLabel = '${start.day}. ${_monthsGenitive[start.month - 1]}';
+    final startYear = start.year == end.year ? '' : ' ${start.year}';
+    return '$startLabel$startYear – $endLabel';
+  }
+
   /// Formats e.g. `Dnes · 29. 10.`.
   static String formatTodayShort(DateTime today) =>
       'Dnes · ${today.day}. ${today.month}.';

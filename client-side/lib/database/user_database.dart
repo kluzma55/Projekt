@@ -1,5 +1,6 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+
 import '../models/tables/custom_food.dart';
 import '../models/tables/custom_meal.dart';
 import '../models/tables/diary_entry.dart';
@@ -8,26 +9,41 @@ import '../models/tables/activity.dart';
 import '../models/tables/activity_log.dart';
 import 'food_database.dart';
 import '../models/tables/body_measurement.dart';
+import '../models/in_memory/macro_statistics.dart' show MacroGrams;
+import '../models/in_memory/hydration_statistics.dart' show HydrationAmounts;
+import '../models/in_memory/activity_statistics.dart' show ActivityDayTotals;
 import '../models/tables/water_log.dart';
 
 class UserDatabase {
   static final UserDatabase instance = UserDatabase._init();
-  static Database? _database;
+  Database? _database;
+  Future<Database>? _opening;
+  final bool _inMemory;
 
-  UserDatabase._init();
+  UserDatabase._init() : _inMemory = false;
+
+  /// Opens a separate, temporary database for previews and tests.
+  UserDatabase.inMemory() : _inMemory = true;
 
   Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDB('app.db');
-    return _database!;
+    final existing = _database;
+    if (existing != null) return existing;
+    final opening = _opening ??= _initDB('app.db');
+    try {
+      return _database = await opening;
+    } finally {
+      if (identical(_opening, opening)) _opening = null;
+    }
   }
 
   Future<Database> _initDB(String fileName) async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, fileName);
+    final path = _inMemory
+        ? inMemoryDatabasePath
+        : join(await getDatabasesPath(), fileName);
 
     return await openDatabase(
       path,
+      singleInstance: !_inMemory,
       version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -486,8 +502,25 @@ Future<int> insertCustomFood(CustomFood food) async {
     );
   }
 
-  Future<UserProfile?> getUserProfile() async =>
-      _getUserProfile(await database);
+  Future<UserProfile?> getUserProfile() async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final profile = await _getUserProfile(txn);
+      if (profile == null) return null;
+      return _withLatestWeight(profile, await _getLatestBodyMeasurement(txn));
+    });
+  }
+
+  UserProfile? _withLatestWeight(
+    UserProfile? profile,
+    BodyMeasurement? latest,
+  ) {
+    if (profile == null || latest == null) return profile;
+    return UserProfile.fromMap({
+      ...profile.toMap(),
+      'weight_kg': latest.weightKg,
+    });
+  }
 
   Future<UserProfile?> _getUserProfile(DatabaseExecutor db) async {
     final maps = await db.query('UserProfile', limit: 1);
@@ -508,20 +541,47 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   Future<UserProfile> saveUserProfile(
-    UserProfile Function(UserProfile? current) buildProfile,
-  ) async {
+    UserProfile Function(UserProfile? current) buildProfile, {
+    String? weightDate,
+  }) async {
     final db = await database;
     return db.transaction((txn) async {
-      final current = await _getUserProfile(txn);
+      final stored = await _getUserProfile(txn);
+      final latest = await _getLatestBodyMeasurement(txn);
+      final current = _withLatestWeight(stored, latest);
       final profile = buildProfile(current);
-      if (current == null) {
-        final id = await _insertUserProfile(txn, profile);
-        return UserProfile.fromMap({...profile.toMap(), 'id': id});
+      if (weightDate != null && profile.weightKg != current?.weightKg) {
+        final sameDay = await _findMeasurementOnDate(txn, weightDate);
+        final measurement =
+            sameDay?.copyWith(weightKg: profile.weightKg) ??
+            BodyMeasurement(date: weightDate, weightKg: profile.weightKg);
+        if (sameDay == null) {
+          await txn.insert('BodyMeasurement', measurement.toMap());
+        } else {
+          await _updateBodyMeasurement(txn, measurement);
+        }
       }
-      if (await _updateUserProfile(txn, profile) != 1) {
+      // Keep the legacy profile weight as the fallback when history is empty.
+      final persisted = stored == null || (latest == null && weightDate == null)
+          ? profile
+          : UserProfile.fromMap({
+              ...profile.toMap(),
+              'weight_kg': stored.weightKg,
+            });
+      if (current == null) {
+        final id = await _insertUserProfile(txn, persisted);
+        return _withLatestWeight(
+          UserProfile.fromMap({...persisted.toMap(), 'id': id}),
+          await _getLatestBodyMeasurement(txn),
+        )!;
+      }
+      if (await _updateUserProfile(txn, persisted) != 1) {
         throw StateError('Failed to update the user profile');
       }
-      return profile;
+      return _withLatestWeight(
+        persisted,
+        await _getLatestBodyMeasurement(txn),
+      )!;
     });
   }
 
@@ -535,6 +595,69 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   // --- CRUD for DiaryEntry ---
+
+  /// Aggregates the nutrition snapshots already scaled to each logged amount.
+  Future<({Map<String, MacroGrams> days, UserProfile? profile})>
+  getMacroHistory(String startDate, String endDate) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        'SELECT date, SUM(protein_g) AS protein, SUM(carbs_g) AS carbs, '
+        'SUM(fat_g) AS fat FROM DiaryEntry WHERE date BETWEEN ? AND ? GROUP BY date',
+        [startDate, endDate],
+      );
+      return (
+        days: <String, MacroGrams>{
+          for (final row in rows)
+            row['date'] as String: (
+              protein: (row['protein'] as num?)?.toDouble(),
+              carbs: (row['carbs'] as num?)?.toDouble(),
+              fat: (row['fat'] as num?)?.toDouble(),
+            ),
+        },
+        profile: await _getUserProfile(txn),
+      );
+    });
+  }
+
+  /// Loads only daily energy totals in the requested range. An absent key
+  /// means there were no rows that day, even when other days summed to zero.
+  Future<
+    ({
+      Map<String, double> intake,
+      Map<String, double> activity,
+      UserProfile? profile,
+    })
+  >
+  getEnergyHistory(String startDate, String endDate) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final intake = await txn.rawQuery(
+        'SELECT date, SUM(kcal) AS total FROM DiaryEntry '
+        'WHERE date BETWEEN ? AND ? GROUP BY date',
+        [startDate, endDate],
+      );
+      final activity = await txn.rawQuery(
+        'SELECT date, SUM(burned_kcal) AS total FROM ActivityLog '
+        'WHERE date BETWEEN ? AND ? GROUP BY date',
+        [startDate, endDate],
+      );
+      final profile = await _getUserProfile(txn);
+      return (
+        intake: {
+          for (final row in intake)
+            row['date'] as String: (row['total'] as num).toDouble(),
+        },
+        activity: {
+          for (final row in activity)
+            row['date'] as String: (row['total'] as num).toDouble(),
+        },
+        profile: profile == null
+            ? null
+            : _withLatestWeight(profile, await _getLatestBodyMeasurement(txn)),
+      );
+    });
+  }
 
   Future<void> _syncDiaryFluidLog(
     Transaction txn,
@@ -695,6 +818,39 @@ Future<int> insertCustomFood(CustomFood food) async {
 
   // CRUD for ActivityLog (Logged activities in the user's diary)
 
+  Future<({Map<String, ActivityDayTotals> days, UserProfile? profile})>
+  getActivityHistory(String startDate, String endDate) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        '''
+        SELECT date, COUNT(*) AS activity_count, SUM(burned_kcal) AS kcal,
+          COUNT(CASE WHEN duration_minutes >= 0 THEN 1 END) AS timed_count,
+          SUM(CASE WHEN duration_minutes >= 0 THEN duration_minutes END) AS minutes
+        FROM ActivityLog
+        WHERE date BETWEEN ? AND ?
+        GROUP BY date
+        ''',
+        [startDate, endDate],
+      );
+      final profile = await _getUserProfile(txn);
+      return (
+        days: {
+          for (final row in rows)
+            row['date'] as String: (
+              count: row['activity_count'] as int,
+              minutes: row['minutes'] as int?,
+              timedCount: row['timed_count'] as int,
+              kcal: (row['kcal'] as num?)?.toDouble(),
+            ),
+        },
+        profile: profile == null
+            ? null
+            : _withLatestWeight(profile, await _getLatestBodyMeasurement(txn)),
+      );
+    });
+  }
+
   /// 1. Logging an activity selected "From list" (automatically calculates calories from profile)
   Future<int> logCatalogActivity({
     required Activity activity,
@@ -789,7 +945,7 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   Future<void> close() async {
-    final db = _database;
+    final db = _database ?? await _opening;
     if (db != null) {
       await db.close();
       _database = null;
@@ -799,17 +955,39 @@ Future<int> insertCustomFood(CustomFood food) async {
   //Crud for body measurement
   Future<int> insertBodyMeasurement(BodyMeasurement measurement) async {
     final db = await database;
-    return await db.insert('BodyMeasurement', measurement.toMap());
+    return db.transaction((txn) async {
+      await _checkMeasurementDate(txn, measurement);
+      return txn.insert('BodyMeasurement', measurement.toMap());
+    });
   }
 
-  Future<List<BodyMeasurement>> getAllBodyMeasurements() async {
-    final db = await database;
-    final maps = await db.query('BodyMeasurement', orderBy: 'date ASC');
+  Future<List<BodyMeasurement>> getAllBodyMeasurements() async =>
+      _getBodyMeasurements(await database);
+
+  Future<List<BodyMeasurement>> _getBodyMeasurements(
+    DatabaseExecutor db,
+  ) async {
+    final maps = await db.query('BodyMeasurement', orderBy: 'date ASC, id ASC');
     return maps.map((m) => BodyMeasurement.fromMap(m)).toList();
   }
 
-  Future<BodyMeasurement?> getLatestBodyMeasurement() async {
+  Future<({List<BodyMeasurement> measurements, UserProfile? profile})>
+  getWeightHistory() async {
     final db = await database;
+    return db.transaction(
+      (txn) async => (
+        measurements: await _getBodyMeasurements(txn),
+        profile: await _getUserProfile(txn),
+      ),
+    );
+  }
+
+  Future<BodyMeasurement?> getLatestBodyMeasurement() async =>
+      _getLatestBodyMeasurement(await database);
+
+  Future<BodyMeasurement?> _getLatestBodyMeasurement(
+    DatabaseExecutor db,
+  ) async {
     final maps = await db.query(
       'BodyMeasurement',
       orderBy: 'date DESC, id DESC',
@@ -821,21 +999,58 @@ Future<int> insertCustomFood(CustomFood food) async {
 
   Future<int> updateBodyMeasurement(BodyMeasurement measurement) async {
     final db = await database;
-    return await db.update(
-      'BodyMeasurement',
-      measurement.toMap(),
-      where: 'id = ?',
-      whereArgs: [measurement.id],
-    );
+    return db.transaction((txn) async {
+      await _checkMeasurementDate(txn, measurement);
+      return _updateBodyMeasurement(txn, measurement);
+    });
   }
+
+  Future<BodyMeasurement?> _findMeasurementOnDate(
+    DatabaseExecutor db,
+    String date,
+  ) async {
+    final maps = await db.query(
+      'BodyMeasurement',
+      where: 'date = ?',
+      whereArgs: [date],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    return maps.isEmpty ? null : BodyMeasurement.fromMap(maps.first);
+  }
+
+  Future<void> _checkMeasurementDate(
+    DatabaseExecutor db,
+    BodyMeasurement measurement,
+  ) async {
+    // Allow existing records on an already duplicated legacy day to be edited.
+    final unchangedDate =
+        measurement.id != null &&
+        (await db.query(
+          'BodyMeasurement',
+          where: 'id = ? AND date = ?',
+          whereArgs: [measurement.id, measurement.date],
+          limit: 1,
+        )).isNotEmpty;
+    if (!unchangedDate &&
+        await _findMeasurementOnDate(db, measurement.date) != null) {
+      throw const DuplicateBodyMeasurementDate();
+    }
+  }
+
+  Future<int> _updateBodyMeasurement(
+    DatabaseExecutor db,
+    BodyMeasurement measurement,
+  ) => db.update(
+    'BodyMeasurement',
+    measurement.toMap(),
+    where: 'id = ?',
+    whereArgs: [measurement.id],
+  );
 
   Future<int> deleteBodyMeasurement(int id) async {
     final db = await database;
-    return await db.delete(
-      'BodyMeasurement',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    return await db.delete('BodyMeasurement', where: 'id = ?', whereArgs: [id]);
   }
 
   // CRUD for WaterLog
@@ -957,18 +1172,44 @@ Future<int> insertCustomFood(CustomFood food) async {
     return _sumWaterLogs('date = ? AND is_pure_water = 0', [date]);
   }
 
-  Future<({double pureWaterMl, double otherDrinksMl})>
-      getHydrationSummaryByDate(String date) async {
+  Future<({Map<String, HydrationAmounts> days, double? goalMl})>
+  getHydrationHistory(String startDate, String endDate) async {
     final db = await database;
-    final rows = await db.rawQuery(
-      '''
-      SELECT is_pure_water, COALESCE(SUM(amount_ml), 0) AS total
+    return db.transaction((txn) async {
+      final rows = await _groupHydration(txn, 'date BETWEEN ? AND ?', [
+        startDate,
+        endDate,
+      ]);
+      final days = <String, List<Map<String, Object?>>>{};
+      for (final row in rows) {
+        (days[row['date'] as String] ??= []).add(row);
+      }
+      return (
+        days: {
+          for (final day in days.entries) day.key: _hydrationAmounts(day.value),
+        },
+        goalMl: (await _getUserProfile(txn))?.dailyWaterGoalMl,
+      );
+    });
+  }
+
+  Future<HydrationAmounts> getHydrationSummaryByDate(String date) async {
+    final db = await database;
+    return _hydrationAmounts(await _groupHydration(db, 'date = ?', [date]));
+  }
+
+  Future<List<Map<String, Object?>>> _groupHydration(
+    DatabaseExecutor db,
+    String where,
+    List<String> dates,
+  ) => db.rawQuery('''
+      SELECT date, is_pure_water, COALESCE(SUM(amount_ml), 0) AS total
       FROM WaterLog
-      WHERE date = ?
-      GROUP BY is_pure_water
-      ''',
-      [date],
-    );
+      WHERE $where
+      GROUP BY date, is_pure_water
+      ''', dates);
+
+  HydrationAmounts _hydrationAmounts(List<Map<String, Object?>> rows) {
     double pureWaterMl = 0.0;
     double otherDrinksMl = 0.0;
     for (final row in rows) {

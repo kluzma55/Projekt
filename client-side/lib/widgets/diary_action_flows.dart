@@ -10,6 +10,7 @@ import '../screens/custom_items_screen.dart';
 import '../screens/diary_main_screen.dart';
 import '../screens/food_detail_screen.dart';
 import '../screens/food_search_screen.dart';
+import '../screens/overview_screen.dart';
 import '../screens/today_screen.dart';
 import '../screens/user_profile_screen.dart';
 import '../services/diary_entry_service.dart';
@@ -52,6 +53,8 @@ abstract class DiaryActionFlows {
   static Future<DiaryEntry?> addFood({
     required BuildContext context,
     required DateTime date,
+    UserDatabase? userDatabase,
+    FoodDatabase? foodDatabase,
     FoodSearchService? foodSearchService,
     DiaryEntryService? diaryEntryService,
   }) {
@@ -61,8 +64,18 @@ abstract class DiaryActionFlows {
       MaterialPageRoute(
         builder: (_) => FoodSearchScreen(
           selectedDate: date,
-          foodSearchService: foodSearchService,
-          diaryEntryService: diaryEntryService,
+          foodSearchService:
+              foodSearchService ??
+              FoodSearchService(
+                userDatabase: userDatabase,
+                foodDatabase: foodDatabase,
+              ),
+          diaryEntryService:
+              diaryEntryService ??
+              DiaryEntryService(
+                userDatabase: userDatabase,
+                foodDatabase: foodDatabase,
+              ),
         ),
       ),
     );
@@ -73,6 +86,8 @@ abstract class DiaryActionFlows {
   static Future<DiaryEntry?> editFood({
     required BuildContext context,
     required DiaryEntry entry,
+    UserDatabase? userDatabase,
+    FoodDatabase? foodDatabase,
     DiaryEntryService? diaryEntryService,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -84,7 +99,12 @@ abstract class DiaryActionFlows {
           food: entry.toFoodSearchResult(),
           selectedDate: targetDate,
           editingEntry: entry,
-          diaryEntryService: diaryEntryService,
+          diaryEntryService:
+              diaryEntryService ??
+              DiaryEntryService(
+                userDatabase: userDatabase,
+                foodDatabase: foodDatabase,
+              ),
         ),
       ),
     );
@@ -107,8 +127,12 @@ abstract class DiaryActionFlows {
         builder: (_) => CustomItemsScreen(
           selectedDate: date,
           userDatabase: userDatabase,
-          foodSearchService: foodSearchService,
-          diaryEntryService: diaryEntryService,
+          foodSearchService:
+              foodSearchService ??
+              FoodSearchService(userDatabase: userDatabase),
+          diaryEntryService:
+              diaryEntryService ??
+              DiaryEntryService(userDatabase: userDatabase),
           initialTab: initialTab,
           returnEntryOnSave: true,
         ),
@@ -297,7 +321,7 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Handles tab switches between Today, Diary, and Profile.
+  /// Handles switches between the four main tabs.
   static void handleBottomNavTap({
     required BuildContext context,
     required int currentIndex,
@@ -308,54 +332,51 @@ abstract class DiaryActionFlows {
     DiaryEntryService? diaryEntryService,
     DateTime? todayDate,
   }) {
-    if (targetIndex == currentIndex) return;
-
-    if (targetIndex == 0 || targetIndex == 1 || targetIndex == 3) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder<void>(
-          pageBuilder: (routeContext, _, _) => switch (targetIndex) {
-            0 => TodayScreen(
-              userDatabase: userDatabase,
-              selectedDate: todayDate,
-              foodSearchService: foodSearchService,
-              diaryEntryService: diaryEntryService,
-            ),
-            1 => DiaryMainScreen(
-              userDatabase: userDatabase,
-              foodDatabase: foodDatabase,
-              foodSearchService: foodSearchService,
-              diaryEntryService: diaryEntryService,
-              initialDate: todayDate,
-            ),
-            _ => UserProfileScreen(
-              userDatabase: userDatabase,
-              onNavigationTap: (index) => handleBottomNavTap(
-                context: routeContext,
-                currentIndex: 3,
-                targetIndex: index,
-                userDatabase: userDatabase,
-                foodDatabase: foodDatabase,
-                foodSearchService: foodSearchService,
-                diaryEntryService: diaryEntryService,
-                todayDate: todayDate,
-              ),
-            ),
-          },
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-        ),
-      );
+    if (targetIndex < 0 || targetIndex > 3 || targetIndex == currentIndex) {
       return;
     }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Obrazovka Přehled zatím není implementována.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+    void navigateFrom(BuildContext routeContext, int index) =>
+        handleBottomNavTap(
+          context: routeContext,
+          currentIndex: targetIndex,
+          targetIndex: index,
+          userDatabase: userDatabase,
+          foodDatabase: foodDatabase,
+          foodSearchService: foodSearchService,
+          diaryEntryService: diaryEntryService,
+          todayDate: todayDate,
+        );
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        pageBuilder: (routeContext, _, _) => switch (targetIndex) {
+          0 => TodayScreen(
+            userDatabase: userDatabase,
+            selectedDate: todayDate,
+            foodSearchService: foodSearchService,
+            diaryEntryService: diaryEntryService,
+          ),
+          1 => DiaryMainScreen(
+            userDatabase: userDatabase,
+            foodDatabase: foodDatabase,
+            foodSearchService: foodSearchService,
+            diaryEntryService: diaryEntryService,
+            initialDate: todayDate,
+          ),
+          2 => OverviewScreen(
+            userDatabase: userDatabase,
+            onNavigationTap: (index) => navigateFrom(routeContext, index),
+          ),
+          _ => UserProfileScreen(
+            userDatabase: userDatabase,
+            onNavigationTap: (index) => navigateFrom(routeContext, index),
+          ),
+        },
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+      ),
+    );
   }
 }
