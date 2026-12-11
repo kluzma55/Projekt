@@ -128,6 +128,7 @@ class DiaryDateHeader extends StatelessWidget {
     final normalizedSelected = DiaryDateUtils.dateOnly(selectedDate);
     final normalizedToday = DiaryDateUtils.dateOnly(today);
     final isToday = !normalizedSelected.isBefore(normalizedToday);
+    final showYear = normalizedSelected.year != normalizedToday.year;
     final dateRowHeight = MediaQuery.textScalerOf(context).scale(29.0);
 
     return LayoutBuilder(
@@ -218,16 +219,18 @@ class DiaryDateHeader extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '${normalizedSelected.year}',
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.summaryMuted,
+                        if (showYear) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            '${normalizedSelected.year}',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.summaryMuted,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

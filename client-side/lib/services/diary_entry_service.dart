@@ -57,6 +57,9 @@ class DiaryEntryService {
   })  : _userDb = userDatabase ?? UserDatabase.instance,
         _foodDb = foodDatabase ?? FoodDatabase.instance;
 
+  /// Exposes the configured [UserDatabase] for read-only lookups on screens.
+  UserDatabase get userDatabase => _userDb;
+
   // ---------------------------------------------------------------------------
   // Validation
   // ---------------------------------------------------------------------------

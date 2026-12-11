@@ -205,6 +205,9 @@ class _FakeDiaryEntryService extends DiaryEntryService {
   _FakeDiaryEntryService(this.fakeDb);
 
   @override
+  UserDatabase get userDatabase => fakeDb;
+
+  @override
   Future<DiaryEntryValidationResult> saveEntry({
     required FoodSearchResult? selectedFood,
     required String amountText,
@@ -392,15 +395,25 @@ void main() {
     await tester.pumpWidget(createDiaryApp());
     await tester.pumpAndSettle();
 
-    // Default date is today (2026-10-29 -> Čt 29. října), year-only subtitle,
-    // and visible but disabled >>| jump-to-today button.
+    // Default date is today (2026-10-29 -> Čt 29. října), current year hidden,
+    // date button vertically centered between arrows, and visible but disabled
+    // >>| jump-to-today button.
     expect(find.text('Deník'), findsOneWidget);
     expect(find.text('Čt 29. října'), findsOneWidget);
-    expect(find.text('2026'), findsOneWidget);
+    expect(find.text('2026'), findsNothing);
     expect(find.text('2026 · Dnes'), findsNothing);
     expect(find.text('Zpět na dnešek'), findsNothing);
     expect(find.text('Jablko'), findsOneWidget);
     expect(find.text('Polotučné mléko'), findsNothing);
+
+    final prevBtnCenterY =
+        tester.getCenter(find.byKey(const ValueKey('diary_prev_day_button'))).dy;
+    final nextBtnCenterY =
+        tester.getCenter(find.byKey(const ValueKey('diary_next_day_button'))).dy;
+    final dateBtnCenterY =
+        tester.getCenter(find.byKey(const ValueKey('diary_calendar_button'))).dy;
+    expect(dateBtnCenterY, closeTo(prevBtnCenterY, 0.5));
+    expect(dateBtnCenterY, closeTo(nextBtnCenterY, 0.5));
 
     final initialCardTop = tester.getTopLeft(find.byType(DailySummaryCard)).dy;
     final initialPillTop =
@@ -423,7 +436,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('diary_prev_day_button')));
     await tester.pumpAndSettle();
     expect(find.text('St 28. října'), findsOneWidget);
-    expect(find.text('2026'), findsOneWidget);
+    expect(find.text('2026'), findsNothing);
     expect(find.text('Zpět na dnešek'), findsNothing);
     expect(tester.widget<InkWell>(todayJumpBtn).onTap, isNotNull);
     expect(find.text('Polotučné mléko'), findsOneWidget);
@@ -820,6 +833,8 @@ void main() {
     expect(find.text('Zápis jídla'), findsOneWidget);
     expect(find.text('28. říj 2026'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
@@ -1888,6 +1903,8 @@ void main() {
     expect(find.text('Zápis jídla'), findsOneWidget);
     expect(find.text('28. říj 2026'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
@@ -1931,12 +1948,14 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('custom_food_save_and_log_button')));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
-    final todayYear = DateTime.now().year;
+    final todayNow = DateTime.now();
     expect(find.byType(DiaryMainScreen), findsOneWidget);
-    expect(find.text('$todayYear'), findsOneWidget);
+    expect(find.text('${todayNow.year}'), findsNothing);
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
   });
 
@@ -2053,5 +2072,38 @@ void main() {
       activityEntryKcalRect.right,
       closeTo(activitiesTotalKcalRect.right, 1.0),
     );
+  });
+
+  testWidgets(
+      'DiaryMainScreen hides year when selected year matches current year and shows year in two-line format for previous years',
+      (tester) async {
+    setPhoneSurface(tester);
+
+    // Selected date in a different year (2025-12-31) -> shows "St 31. prosince" and "2025".
+    await tester.pumpWidget(createDiaryApp(initialDate: DateTime(2025, 12, 31)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('St 31. prosince'), findsOneWidget);
+    expect(find.text('2025'), findsOneWidget);
+    final dateButtonRectWithYear =
+        tester.getRect(find.byKey(const ValueKey('diary_calendar_button')));
+    final yearTextRect = tester.getRect(find.text('2025'));
+    expect(yearTextRect.top, greaterThan(dateButtonRectWithYear.bottom - 1.0));
+
+    // Navigating forward 1 day into 2026-01-01 hides the year and centers the date between arrows.
+    await tester.tap(find.byKey(const ValueKey('diary_next_day_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Čt 1. ledna'), findsOneWidget);
+    expect(find.text('2025'), findsNothing);
+    expect(find.text('2026'), findsNothing);
+    final prevCenterY =
+        tester.getCenter(find.byKey(const ValueKey('diary_prev_day_button'))).dy;
+    final nextCenterY =
+        tester.getCenter(find.byKey(const ValueKey('diary_next_day_button'))).dy;
+    final dateCenterY =
+        tester.getCenter(find.byKey(const ValueKey('diary_calendar_button'))).dy;
+    expect(dateCenterY, closeTo(prevCenterY, 0.5));
+    expect(dateCenterY, closeTo(nextCenterY, 0.5));
   });
 }

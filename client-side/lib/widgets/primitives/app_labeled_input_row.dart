@@ -111,25 +111,9 @@ class AppLabeledInputRow extends StatelessWidget {
               inputFormatters: inputFormatters,
               textAlign: TextAlign.right,
               hintText: hintText,
-              hintStyle: const TextStyle(
-                color: AppColors.hint,
-                fontStyle: FontStyle.italic,
-              ),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(left: 4, right: 12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 32),
-                  child: Text(
-                    unit,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: AppColors.darkGreen,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
+              suffixText: unit,
+              unitMinWidth: 32,
+              numericUnitStyle: true,
               borderRadius: borderRadius,
               constraints: fieldConstraints,
               contentPadding: fieldContentPadding,

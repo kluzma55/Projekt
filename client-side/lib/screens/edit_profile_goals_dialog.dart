@@ -338,10 +338,12 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
           borderRadius: AppRadii.chip,
           focusedErrorBorderColor: Theme.of(context).colorScheme.error,
           suffixText: field.unit,
-          suffixStyle: AppTextStyles.caption,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.smallGap,
-            vertical: AppSpacing.inputVertical,
+          numericUnitStyle: true,
+          contentPadding: const EdgeInsets.fromLTRB(
+            10,
+            AppSpacing.inputVertical,
+            2,
+            AppSpacing.inputVertical,
           ),
           errorStyle: AppTextStyles.caption.copyWith(color: AppColors.errorRed),
           validator: (value) => _validate(field, value),

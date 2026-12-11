@@ -186,9 +186,11 @@ void main() {
     expect(size500, size100);
 
     final textField = tester.widget<TextField>(customTextFieldFinder());
+    expect(textField.textAlign, TextAlign.right);
     expect(textField.decoration?.hintText, '350');
     expect(textField.decoration?.hintStyle?.fontSize, 16);
     expect(textField.decoration?.hintStyle?.color, AppColors.hint);
+    expect(textField.decoration?.hintStyle?.fontStyle, FontStyle.italic);
     expect(textField.style?.fontSize, 16);
     final mlSuffix = tester.widget<Text>(
       find.descendant(
@@ -197,7 +199,7 @@ void main() {
       ),
     );
     expect(mlSuffix.style?.color, AppColors.darkGreen);
-    expect(mlSuffix.style?.fontSize, 16);
+    expect(mlSuffix.style?.fontSize, 14.0);
     expect(mlSuffix.style?.fontWeight, FontWeight.w500);
 
     expect(find.byKey(const ValueKey('water_add_button')), findsOneWidget);
@@ -885,6 +887,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jablko').last);
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 

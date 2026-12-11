@@ -4,6 +4,8 @@ import 'package:calculate/models/tables/activity.dart';
 import 'package:calculate/models/tables/user_profile.dart';
 import 'package:calculate/screens/catalog_activity_screen.dart';
 import 'package:calculate/screens/custom_activity_screen.dart';
+import 'package:calculate/screens/custom_food_screen.dart';
+import 'package:calculate/screens/edit_profile_goals_dialog.dart';
 import 'package:calculate/screens/food_detail_screen.dart';
 import 'package:calculate/screens/food_search_screen.dart';
 import 'package:calculate/services/food_search_service.dart';
@@ -634,7 +636,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Energie'), findsOneWidget);
+    expect(find.text('Na 20 000 g'), findsOneWidget);
     expect(find.text('Bílkoviny'), findsOneWidget);
 
     // 3. FoodSearchScreen result tile with long unit & large kcal renders without overflow.
@@ -680,5 +682,188 @@ void main() {
     await tester.enterText(find.byType(TextField), 'běh');
     await tester.pumpAndSettle();
     expect(find.text(' / 30 min'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Placeholder + unit fields across screens match CustomFood macro style and scale relative to box height',
+      (tester) async {
+    // 1. Box-height scaling on AppTextField(numericUnitStyle: true) across 30/34/42/48dp boxes.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              AppTextField(
+                fieldKey: ValueKey('box_30'),
+                hintText: '0',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 30),
+              ),
+              AppTextField(
+                fieldKey: ValueKey('box_34'),
+                hintText: '0',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 34),
+              ),
+              AppTextField(
+                fieldKey: ValueKey('box_42'),
+                hintText: '100',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 42),
+              ),
+              AppTextField(
+                fieldKey: ValueKey('box_48'),
+                hintText: '100',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 48),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    double unitSizeOf(Key key) {
+      final text = tester.widget<Text>(
+        find.descendant(of: find.byKey(key), matching: find.text('g')),
+      );
+      expect(text.style?.color, AppColors.darkGreen);
+      expect(text.style?.fontWeight, FontWeight.w500);
+      return text.style!.fontSize!;
+    }
+
+    final u30 = unitSizeOf(const ValueKey('box_30'));
+    final u34 = unitSizeOf(const ValueKey('box_34'));
+    final u42 = unitSizeOf(const ValueKey('box_42'));
+    final u48 = unitSizeOf(const ValueKey('box_48'));
+    expect(u30, lessThan(u34));
+    expect(u34, 13.0);
+    expect(u34, lessThan(u42));
+    expect(u42, lessThan(u48));
+    expect(u48, 14.0);
+
+    for (final key in const [
+      ValueKey('box_30'),
+      ValueKey('box_34'),
+      ValueKey('box_42'),
+      ValueKey('box_48'),
+    ]) {
+      final tf = tester.widget<TextField>(
+        find.descendant(of: find.byKey(key), matching: find.byType(TextField)),
+      );
+      expect(tf.textAlign, TextAlign.right);
+      expect(tf.decoration?.hintStyle?.color, AppColors.hint);
+      expect(tf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+      expect(tf.style?.fontSize, tf.decoration?.hintStyle?.fontSize);
+    }
+
+    // 2. FoodDetailScreen amount field matches reference macro box style.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FoodDetailScreen(
+          food: FoodSearchResult(
+            id: 1,
+            name: 'Jablko',
+            source: FoodSource.catalog,
+            kcalPer100: 52,
+            proteinPer100: 0.3,
+            carbsPer100: 13.8,
+            fatPer100: 0.2,
+            unit: 'g',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final detailTf = tester.widget<TextField>(find.byType(TextField));
+    expect(detailTf.textAlign, TextAlign.right);
+    expect(detailTf.decoration?.hintText, '100');
+    expect(detailTf.decoration?.hintStyle?.color, AppColors.hint);
+    expect(detailTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+    final detailUnit = tester.widget<Text>(
+      find.descendant(of: find.byType(TextField), matching: find.text('g')),
+    );
+    expect(detailUnit.style?.color, AppColors.darkGreen);
+    expect(detailUnit.style?.fontSize, 14.0);
+
+    // 3. EditProfileGoalsDialog fields use right-aligned italic hint + dark unit.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: EditProfileGoalsDialog(
+            creatingProfile: true,
+            profile: UserProfile(
+              name: 'Test',
+              age: 25,
+              gender: 'M',
+              weightKg: 70,
+              heightCm: 175,
+              dailyKcalGoal: 2000,
+              dailyKcalExpenditureGoal: 2500,
+              dailyProteinGoal: 120,
+              dailyCarbsGoal: 220,
+              dailyFatGoal: 65,
+              dailyWaterGoalMl: 2000,
+            ),
+            onSave: (_) async => true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final weightTf = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const ValueKey('Aktuální váha')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(weightTf.textAlign, TextAlign.right);
+    expect(weightTf.decoration?.hintText, '70');
+    expect(weightTf.decoration?.hintStyle?.color, AppColors.hint);
+    expect(weightTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+    final weightUnit = tester.widget<Text>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('Aktuální váha')),
+            matching: find.text('kg'),
+          )
+          .first,
+    );
+    expect(weightUnit.style?.color, AppColors.darkGreen);
+    expect(weightUnit.style?.fontSize, 14.0);
+
+    // 4. CustomFoodScreen reference macro box retains exact 16/13 ratio.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const CustomFoodScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final kcalTf = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('custom_food_kcal_field')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(kcalTf.textAlign, TextAlign.right);
+    expect(kcalTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+    expect(kcalTf.decoration?.hintStyle?.color, AppColors.hint);
+    final kcalUnit = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('custom_food_kcal_field')),
+        matching: find.text('kcal'),
+      ),
+    );
+    expect(kcalUnit.style?.color, AppColors.darkGreen);
+    expect(kcalUnit.style?.fontSize, 13.0);
   });
 }

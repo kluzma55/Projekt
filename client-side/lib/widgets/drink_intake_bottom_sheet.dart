@@ -167,8 +167,8 @@ class _DrinkIntakeBottomSheetState extends State<DrinkIntakeBottomSheet> {
               });
             },
             hintText: '350',
-            hintStyle: AppTextStyles.inputHint,
             suffixText: 'ml',
+            numericUnitStyle: true,
             errorText: _errorText,
             fillColor: isCustomActive ? AppColors.softBlue : AppColors.white,
             borderColor:
@@ -177,10 +177,7 @@ class _DrinkIntakeBottomSheetState extends State<DrinkIntakeBottomSheet> {
             borderRadius: AppRadii.chip,
             borderWidth: isCustomActive ? 1.8 : 1.0,
             focusedBorderWidth: 1.8,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 14,
-            ),
+            contentPadding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
           ),
 
           const SizedBox(height: AppSpacing.itemGap),

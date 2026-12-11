@@ -68,6 +68,8 @@ class AppTextField extends StatelessWidget {
   final TextStyle? hintStyle;
   final String? suffixText;
   final TextStyle? suffixStyle;
+  final double unitMinWidth;
+  final bool numericUnitStyle;
   final Widget? prefixIcon;
   final Widget? suffixIcon;
   final String? errorText;
@@ -104,6 +106,8 @@ class AppTextField extends StatelessWidget {
     this.hintStyle,
     this.suffixText,
     this.suffixStyle,
+    this.unitMinWidth = 0.0,
+    this.numericUnitStyle = false,
     this.prefixIcon,
     this.suffixIcon,
     this.errorText,
@@ -143,18 +147,50 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final metrics = numericUnitStyle
+        ? _NumericUnitMetrics.fromConstraints(constraints)
+        : null;
+
+    final effectiveTextAlign =
+        numericUnitStyle && textAlign == TextAlign.start
+            ? TextAlign.right
+            : textAlign;
+
+    final effectiveStyle = numericUnitStyle
+        ? (style ?? AppTextStyles.body).copyWith(fontSize: metrics!.textFontSize)
+        : (style ?? AppTextStyles.body);
+
+    final effectiveHintStyle = numericUnitStyle
+        ? (hintStyle ?? AppTextStyles.hint).copyWith(
+            color: AppColors.hint,
+            fontStyle: FontStyle.italic,
+            fontSize: metrics!.textFontSize,
+          )
+        : (hintStyle ?? AppTextStyles.hint);
+
     final effectiveSuffixIcon = suffixIcon ??
         (suffixText != null
             ? Padding(
-                padding: const EdgeInsets.only(left: 6, right: 16),
-                child: Text(
-                  suffixText!,
-                  style: suffixStyle ??
-                      const TextStyle(
-                        fontSize: 16,
-                        color: AppColors.darkGreen,
-                        fontWeight: FontWeight.w500,
-                      ),
+                padding: numericUnitStyle
+                    ? EdgeInsets.only(
+                        left: metrics!.unitLeftGap,
+                        right: metrics.unitRightPadding,
+                      )
+                    : const EdgeInsets.only(left: 6, right: 16),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: unitMinWidth),
+                  child: Text(
+                    suffixText!,
+                    textAlign:
+                        numericUnitStyle ? TextAlign.right : TextAlign.start,
+                    style: suffixStyle ??
+                        TextStyle(
+                          fontSize:
+                              numericUnitStyle ? metrics!.unitFontSize : 16,
+                          color: AppColors.darkGreen,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
                 ),
               )
             : null);
@@ -169,21 +205,21 @@ class AppTextField extends StatelessWidget {
       maxLines: maxLines,
       textInputAction: textInputAction,
       textCapitalization: textCapitalization,
-      textAlign: textAlign,
+      textAlign: effectiveTextAlign,
       inputFormatters: inputFormatters,
       validator: validator,
       onChanged: onChanged,
       onTap: onTap,
       onTapOutside: onTapOutside,
       onFieldSubmitted: onFieldSubmitted,
-      style: style ?? AppTextStyles.body,
+      style: effectiveStyle,
       decoration: InputDecoration(
         isDense: true,
         constraints: constraints,
         filled: true,
         fillColor: fillColor,
         hintText: hintText,
-        hintStyle: hintStyle ?? AppTextStyles.hint,
+        hintStyle: effectiveHintStyle,
         prefixIcon: prefixIcon,
         suffixIcon: effectiveSuffixIcon,
         suffixIconConstraints: const BoxConstraints(
@@ -202,6 +238,53 @@ class AppTextField extends StatelessWidget {
           focusedBorderWidth,
         ),
       ),
+    );
+  }
+}
+
+class _NumericUnitMetrics {
+  final double textFontSize;
+  final double unitFontSize;
+  final double unitLeftGap;
+  final double unitRightPadding;
+
+  const _NumericUnitMetrics({
+    required this.textFontSize,
+    required this.unitFontSize,
+    required this.unitLeftGap,
+    required this.unitRightPadding,
+  });
+
+  /// Computes text, unit, and padding sizes scaled relative to the input box's
+  /// height, anchored at the 34dp macro nutrient input box in CustomFoodScreen.
+  factory _NumericUnitMetrics.fromConstraints(BoxConstraints constraints) {
+    final boxHeight =
+        constraints.minHeight.isFinite && constraints.minHeight > 0
+            ? constraints.minHeight
+            : 48.0;
+
+    final double textSize;
+    final double unitSize;
+    final double rightPadding;
+
+    if (boxHeight < 34.0) {
+      textSize = (16.0 - (34.0 - boxHeight) * 0.5).clamp(12.5, 16.0);
+      unitSize = (13.0 * (boxHeight / 34.0)).clamp(11.0, 13.0);
+      rightPadding = (12.0 - (34.0 - boxHeight) * 0.5).clamp(8.0, 12.0);
+    } else {
+      textSize = boxHeight > 48.0
+          ? (16.0 + (boxHeight - 48.0) * 0.15).clamp(16.0, 20.0)
+          : 16.0;
+      unitSize = (13.0 + (boxHeight - 34.0) / 14.0).clamp(13.0, 15.5);
+      rightPadding = (12.0 + (boxHeight - 34.0) / 7.0).clamp(12.0, 16.0);
+    }
+
+    final leftGap = boxHeight >= 40.0 ? 6.0 : 4.0;
+    return _NumericUnitMetrics(
+      textFontSize: textSize,
+      unitFontSize: unitSize,
+      unitLeftGap: leftGap,
+      unitRightPadding: rightPadding,
     );
   }
 }

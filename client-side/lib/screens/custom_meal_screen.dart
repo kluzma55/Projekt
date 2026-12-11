@@ -527,6 +527,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
           food: meal.toFoodSearchResult(),
           selectedDate: widget.selectedDate ?? DateTime.now(),
           diaryEntryService: widget.diaryEntryService,
+          userDatabase: widget.userDatabase,
         ),
       ),
     );
@@ -1045,25 +1046,9 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                   inputFormatters: _amountFormatters,
                   textAlign: TextAlign.right,
                   hintText: '0',
-                  hintStyle: const TextStyle(
-                    fontSize: 13.5,
-                    color: AppColors.hint,
-                  ),
-                  suffixIcon: Padding(
-                    padding: const EdgeInsets.only(left: 4, right: 10),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 20),
-                      child: Text(
-                        ing.unit,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.darkGreen,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
+                  suffixText: ing.unit,
+                  unitMinWidth: 20,
+                  numericUnitStyle: true,
                   borderRadius: AppRadii.pill,
                   constraints: const BoxConstraints(minHeight: 30),
                   contentPadding: const EdgeInsets.symmetric(
@@ -1701,25 +1686,16 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
                                         allowDecimalComma: true,
                                       ),
                                     ],
+                                    hintText: '100',
+                                    suffixText: _selectedFood!.unit,
+                                    numericUnitStyle: true,
                                     constraints:
                                         const BoxConstraints(minHeight: 42),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 8,
-                                    ),
-                                    suffixIcon: Padding(
-                                      padding: const EdgeInsets.only(
-                                        left: 4,
-                                        right: 12,
-                                      ),
-                                      child: Text(
-                                        _selectedFood!.unit,
-                                        style: const TextStyle(
-                                          fontSize: 14,
-                                          color: AppColors.darkGreen,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
+                                    contentPadding: const EdgeInsets.fromLTRB(
+                                      14,
+                                      8,
+                                      4,
+                                      8,
                                     ),
                                   ),
                                 ],

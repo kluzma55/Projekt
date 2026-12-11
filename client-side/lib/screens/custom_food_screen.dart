@@ -353,6 +353,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
           food: result,
           selectedDate: widget.selectedDate ?? DateTime.now(),
           diaryEntryService: widget.diaryEntryService,
+          userDatabase: widget.userDatabase,
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../database/user_database.dart';
 import '../models/in_memory/food_search_result.dart';
 import '../models/tables/diary_entry.dart';
 import '../services/diary_entry_service.dart';
@@ -7,6 +8,7 @@ import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
 import '../widgets/diary_action_flows.dart';
+import '../widgets/food_nutrition_overview_card.dart';
 import '../widgets/primitives/app_bottom_sheet.dart';
 import '../widgets/primitives/app_card.dart';
 import '../widgets/primitives/app_controls.dart';
@@ -21,9 +23,10 @@ class FoodDetailScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final DateTime? createdAt;
   final String initialMealType;
-  final double initialAmount;
+  final double? initialAmount;
   final DiaryEntry? editingEntry;
   final DiaryEntryService? diaryEntryService;
+  final UserDatabase? userDatabase;
 
   const FoodDetailScreen({
     super.key,
@@ -31,9 +34,10 @@ class FoodDetailScreen extends StatefulWidget {
     this.selectedDate,
     this.createdAt,
     this.initialMealType = DiaryEntry.breakfast,
-    this.initialAmount = 100,
+    this.initialAmount,
     this.editingEntry,
     this.diaryEntryService,
+    this.userDatabase,
   });
 
   @override
@@ -50,11 +54,25 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   bool _showDetails = false;
   bool _saving = false;
   String? _error;
+  double _dailyGoalKcal = 1950.0;
+  double _otherEatenKcal = 0.0;
 
   DiaryEntryService get _service =>
       widget.diaryEntryService ?? DiaryEntryService();
 
+  UserDatabase get _userDb =>
+      widget.userDatabase ??
+      widget.diaryEntryService?.userDatabase ??
+      UserDatabase.instance;
+
   bool get _isLiquid => widget.food.unit.trim().toLowerCase() == 'ml';
+
+  int get _displayAmount {
+    final text = _amountController.text.trim();
+    if (text.isEmpty) return 100;
+    final parsed = int.tryParse(text);
+    return parsed != null && parsed > 0 ? parsed : 0;
+  }
 
   @override
   void initState() {
@@ -68,11 +86,47 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         : DiaryEntry.breakfast;
     final startAmount = editing?.amount ?? widget.initialAmount;
     _amountController = TextEditingController(
-      text: _formatInputAmount(startAmount),
+      text: startAmount != null ? _formatInputAmount(startAmount) : '',
     );
     _amountFocusNode = FocusNode();
-    _nutrition = widget.food.nutritionFor(startAmount);
+    _nutrition = widget.food.nutritionFor(startAmount ?? 100);
     _amountController.addListener(_onAmountChanged);
+    _loadDailyGoalContext();
+  }
+
+  @override
+  void didUpdateWidget(covariant FoodDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedDate != widget.selectedDate ||
+        oldWidget.editingEntry?.id != widget.editingEntry?.id ||
+        oldWidget.userDatabase != widget.userDatabase ||
+        oldWidget.diaryEntryService != widget.diaryEntryService) {
+      _loadDailyGoalContext();
+    }
+  }
+
+  Future<void> _loadDailyGoalContext() async {
+    final editing = widget.editingEntry;
+    final targetDate =
+        (editing != null ? DateTime.tryParse(editing.date) : null) ??
+            widget.selectedDate ??
+            DateTime.now();
+    final dateKey = DiaryActionFlows.formatDateKey(targetDate);
+
+    try {
+      final profile = await _userDb.getUserProfile();
+      final entries = await _userDb.getDiaryEntriesByDate(dateKey);
+      final otherKcal = entries
+          .where((e) => editing?.id == null || e.id != editing!.id)
+          .fold<double>(0.0, (sum, e) => sum + e.kcal);
+      if (!mounted) return;
+      setState(() {
+        _dailyGoalKcal = profile?.dailyKcalGoal ?? 1950.0;
+        _otherEatenKcal = otherKcal;
+      });
+    } catch (_) {
+      // Keep default daily goal and zero eaten calories in isolated tests.
+    }
   }
 
   @override
@@ -89,23 +143,22 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   }
 
   /// Formats a number with Czech decimal comma, trimming trailing zeros.
-  static String _formatNumber(double? value, {int decimals = 1}) {
-    if (value == null) return '-';
-    final fixed = value.toStringAsFixed(decimals);
-    final trimmed = fixed.contains('.')
-        ? fixed.replaceFirst(RegExp(r'\.?0+$'), '')
-        : fixed;
-    return trimmed.replaceAll('.', ',');
-  }
+  static String _formatNumber(double? value, {int decimals = 1}) =>
+      FoodNutritionOverviewCard.formatNumber(value, decimals: decimals);
 
   void _onAmountChanged() {
-    final parsed = int.tryParse(_amountController.text.trim());
+    final text = _amountController.text.trim();
     setState(() {
       _error = null;
-      if (parsed != null && parsed > 0) {
-        _nutrition = widget.food.nutritionFor(parsed.toDouble());
+      if (text.isEmpty) {
+        _nutrition = widget.food.nutritionFor(100);
       } else {
-        _nutrition = widget.food.nutritionFor(0);
+        final parsed = int.tryParse(text);
+        if (parsed != null && parsed > 0) {
+          _nutrition = widget.food.nutritionFor(parsed.toDouble());
+        } else {
+          _nutrition = widget.food.nutritionFor(0);
+        }
       }
     });
   }
@@ -398,8 +451,14 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           inputFormatters: [PositiveIntegerInputFormatter()],
           textInputAction: TextInputAction.done,
           hintText: '100',
-          hintStyle: AppTextStyles.inputHint,
           suffixText: widget.food.unit,
+          numericUnitStyle: true,
+          contentPadding: const EdgeInsets.fromLTRB(
+            AppSpacing.inputHorizontal,
+            AppSpacing.inputVertical,
+            4,
+            AppSpacing.inputVertical,
+          ),
         ),
         if (_inlineAmountWarning != null) ...[
           const SizedBox(height: 6),
@@ -419,229 +478,21 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   }
 
   Widget _buildNutritionCard() {
-    return AppCard(
-      child: Column(
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth * 0.5,
-                    ),
-                    child: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Energie',
-                        maxLines: 1,
-                        style: AppTextStyles.cardTitle,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.smallGap),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            _formatNumber(_nutrition['kcal'], decimals: 0),
-                            style: AppTextStyles.cardTitle,
-                          ),
-                          const Text(
-                            ' kcal',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.darkGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const Divider(color: AppColors.border, height: 20),
-          if (!_showDetails)
-            IntrinsicHeight(
-              child: Row(
-                children: [
-                  _macroColumn(
-                    'Bílkoviny',
-                    _nutrition['protein_g'],
-                    labelColor: AppColors.macroProteinOver,
-                  ),
-                  const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppColors.border,
-                    indent: 6,
-                    endIndent: 2,
-                  ),
-                  _macroColumn(
-                    'Sacharidy',
-                    _nutrition['carbs_g'],
-                    labelColor: AppColors.macroCarbsOver,
-                  ),
-                  const VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: AppColors.border,
-                    indent: 6,
-                    endIndent: 2,
-                  ),
-                  _macroColumn(
-                    'Tuky',
-                    _nutrition['fat_g'],
-                    labelColor: AppColors.macroFatOver,
-                  ),
-                ],
-              ),
-            )
-          else ...[
-            _detailRow(
-              'Bílkoviny',
-              _nutrition['protein_g'],
-              labelColor: AppColors.macroProteinOver,
-            ),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow(
-              'Sacharidy',
-              _nutrition['carbs_g'],
-              labelColor: AppColors.macroCarbsOver,
-            ),
-            const SizedBox(height: 4),
-            _detailRow('z toho cukry', _nutrition['sugars_g'], indented: true),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow(
-              'Tuky',
-              _nutrition['fat_g'],
-              labelColor: AppColors.macroFatOver,
-            ),
-            const SizedBox(height: 4),
-            _detailRow(
-              'z toho nasycené mastné kyseliny',
-              _nutrition['saturated_fat_g'],
-              indented: true,
-            ),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow('Vláknina', _nutrition['fibers_g']),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow('Sůl', _nutrition['salt_g'], decimals: 2),
-          ],
-          const SizedBox(height: 14),
-          InkWell(
-            onTap: () => setState(() => _showDetails = !_showDetails),
-            borderRadius: BorderRadius.circular(AppRadii.banner),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.lightGreen,
-                borderRadius: BorderRadius.circular(AppRadii.banner),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _showDetails ? 'Skrýt podrobnosti' : 'Zobrazit podrobnosti',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.darkGreen,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: 1,
-                    height: 18,
-                    color: AppColors.border,
-                  ),
-                  const SizedBox(width: AppSpacing.smallGap),
-                  Icon(
-                    _showDetails
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    color: AppColors.green,
-                    size: 22,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _macroColumn(String label, double? value, {Color? labelColor}) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Column(
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight:
-                      labelColor != null ? FontWeight.w600 : FontWeight.w400,
-                  color: labelColor ?? AppColors.muted,
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                '${_formatNumber(value)} g',
-                maxLines: 1,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.darkGreen,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _detailRow(
-    String label,
-    double? value, {
-    bool indented = false,
-    int decimals = 1,
-    Color? labelColor,
-  }) {
-    final text =
-        value == null ? '- g' : '${_formatNumber(value, decimals: decimals)} g';
-    return AppKeyValueRow(
-      label: label,
-      value: text,
-      indented: indented,
-      labelStyle: labelColor != null
-          ? TextStyle(
-              fontSize: 15,
-              color: labelColor,
-              fontWeight: FontWeight.w600,
-            )
-          : null,
+    return FoodNutritionOverviewCard(
+      amount: _displayAmount,
+      unit: widget.food.unit,
+      kcal: _nutrition['kcal'],
+      proteinG: _nutrition['protein_g'],
+      carbsG: _nutrition['carbs_g'],
+      sugarsG: _nutrition['sugars_g'],
+      fatG: _nutrition['fat_g'],
+      saturatedFatG: _nutrition['saturated_fat_g'],
+      fibersG: _nutrition['fibers_g'],
+      saltG: _nutrition['salt_g'],
+      dailyGoalKcal: _dailyGoalKcal,
+      otherEatenKcal: _otherEatenKcal,
+      showDetails: _showDetails,
+      onToggleDetails: () => setState(() => _showDetails = !_showDetails),
     );
   }
 }
