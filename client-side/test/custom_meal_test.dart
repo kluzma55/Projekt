@@ -8,6 +8,7 @@ import 'package:calculate/widgets/diary_action_flows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'helpers/test_database_scope.dart';
 
 class _FakeFoodSearchService extends FoodSearchService {
   final List<FoodSearchResult> items;
@@ -36,12 +37,6 @@ class _FakeFoodSearchService extends FoodSearchService {
     final trimmed = ean.trim();
     return items.where((item) => item.ean == trimmed).toList();
   }
-}
-
-Future<void> _resetDatabase() async {
-  await UserDatabase.instance.close();
-  final dbPath = await getDatabasesPath();
-  await deleteDatabase('$dbPath/app.db');
 }
 
 Future<void> _pumpDb(WidgetTester tester) async {
@@ -73,14 +68,16 @@ void _configurePhoneViewport(WidgetTester tester) {
 }
 
 void main() {
+  final databaseScope = TestDatabaseScope('custom_meal_test_');
+
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });
 
   group('CustomMeal CRUD v UserDatabase', () {
-    setUp(_resetDatabase);
-    tearDown(() => UserDatabase.instance.close());
+    setUp(databaseScope.setUp);
+    tearDown(databaseScope.tearDown);
 
     test('vloží recept s více surovinami, upraví ho a kaskádově smaže',
         () async {
@@ -170,11 +167,10 @@ void main() {
   });
 
   group('CustomMealScreen widget testy', () {
+    setUp(databaseScope.setUp);
+    tearDown(databaseScope.tearDown);
     testWidgets('validuje prázdný název i recept bez surovin', (tester) async {
       _configurePhoneViewport(tester);
-      await tester.runAsync(_resetDatabase);
-      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
-
       final fakeSearchService = _FakeFoodSearchService(const []);
 
       await tester.pumpWidget(
@@ -213,9 +209,6 @@ void main() {
         'přidá více surovin, spočítá celkové hodnoty a uloží recept do DB',
         (tester) async {
       _configurePhoneViewport(tester);
-      await tester.runAsync(_resetDatabase);
-      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
-
       final customRiceId = await tester.runAsync(
         () => UserDatabase.instance.insertCustomFood(
           CustomFood(
@@ -320,9 +313,6 @@ void main() {
 
     testWidgets('umožní upravit a smazat existující recept', (tester) async {
       _configurePhoneViewport(tester);
-      await tester.runAsync(_resetDatabase);
-      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
-
       final mealId = await tester.runAsync(
         () => UserDatabase.instance.insertCustomMeal(
           CustomMeal(name: 'Ovesná kaše', totalPortions: 1),
@@ -395,13 +385,13 @@ void main() {
   });
 
   group('CustomItemsScreen přepínání produkt / recept', () {
+    setUp(databaseScope.setUp);
+    tearDown(databaseScope.tearDown);
+
     testWidgets(
         'otevře se přes DiaryActionFlows.addCustomFood a přepne na Vlastní recept',
         (tester) async {
       _configurePhoneViewport(tester);
-      await tester.runAsync(_resetDatabase);
-      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
-
       final fakeSearchService = _FakeFoodSearchService(const []);
 
       await tester.pumpWidget(

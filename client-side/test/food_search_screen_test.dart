@@ -26,6 +26,7 @@ class _FakeFoodSearchService extends FoodSearchService {
 
 class _FakeDiaryEntryService extends DiaryEntryService {
   DiaryEntry? savedEntry;
+  int saveCalls = 0;
 
   @override
   Future<DiaryEntryValidationResult> saveEntry({
@@ -35,6 +36,7 @@ class _FakeDiaryEntryService extends DiaryEntryService {
     required String date,
     bool isFluidIntake = false,
   }) async {
+    saveCalls++;
     final validation = validate(
       selectedFood: selectedFood,
       amountText: amountText,
@@ -93,115 +95,138 @@ void main() {
   ];
 
   testWidgets(
-      'TodayScreen -> Search starts empty -> types query -> Detail -> Zpět flow',
-      (tester) async {
-    final fakeSearch = _FakeFoodSearchService(sampleFoods);
-    final fakeDiary = _FakeDiaryEntryService();
+    'TodayScreen -> Search starts empty -> types query -> Detail -> Zpět flow',
+    (tester) async {
+      final fakeSearch = _FakeFoodSearchService(sampleFoods);
+      final fakeDiary = _FakeDiaryEntryService();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: TodayScreen(
-          foodSearchService: fakeSearch,
-          diaryEntryService: fakeDiary,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TodayScreen(
+            foodSearchService: fakeSearch,
+            diaryEntryService: fakeDiary,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // 1. TodayScreen renders "Zapsat jídlo"
-    expect(find.text('Zapsat jídlo'), findsOneWidget);
-    await tester.tap(find.text('Zapsat jídlo'));
-    await tester.pumpAndSettle();
+      // 1. TodayScreen renders "Zapsat jídlo"
+      expect(find.text('Zapsat jídlo'), findsOneWidget);
+      await tester.tap(find.text('Zapsat jídlo'));
+      await tester.pumpAndSettle();
 
-    // 2. Search screen starts empty with dates hidden
-    expect(find.text('Hledat jídlo'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
-    expect(find.byIcon(Icons.calendar_month_outlined), findsNothing);
-    expect(find.text('Grilovaná kuřecí prsa'), findsNothing);
-    expect(find.text('Polotučné mléko'), findsNothing);
+      // 2. Search screen starts empty with dates hidden
+      expect(find.text('Hledat jídlo'), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+      expect(find.byIcon(Icons.calendar_month_outlined), findsNothing);
+      expect(find.text('Grilovaná kuřecí prsa'), findsNothing);
+      expect(find.text('Polotučné mléko'), findsNothing);
 
-    // 3. Typing first letters populates results
-    await tester.enterText(find.byType(TextField), 'kuřecí');
-    await tester.pump(const Duration(milliseconds: 160));
-    await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'bez výsledku');
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(find.text('Nebyla nalezena žádná jídla.'), findsOneWidget);
+      expect(find.text('Grilovaná kuřecí prsa'), findsNothing);
 
-    expect(find.text('(3 výsledky)'), findsOneWidget);
-    expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
-    expect(find.text('Polotučné mléko'), findsNothing);
+      await tester.tap(find.byTooltip('Vymazat'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(find.text('Začněte psát název potraviny.'), findsOneWidget);
+      expect(find.text('Nebyla nalezena žádná jídla.'), findsNothing);
 
-    // 4. Tap item to open Detail jídla pre-filled with that food
-    await tester.tap(find.text('Grilovaná kuřecí prsa'));
-    await tester.pumpAndSettle();
+      // 3. Typing first letters populates results
+      await tester.enterText(find.byType(TextField), 'kuřecí');
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Zápis jídla'), findsOneWidget);
-    expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
-    expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
+      expect(find.text('(3 výsledky)'), findsOneWidget);
+      expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
+      expect(find.text('Polotučné mléko'), findsNothing);
 
-    // 5. Back button on Detail goes directly back to TodayScreen
-    await tester.tap(find.byIcon(Icons.chevron_left));
-    await tester.pumpAndSettle();
-    expect(find.text('Zapsat jídlo'), findsOneWidget);
-  });
+      // 4. Tap item to open Detail jídla pre-filled with that food
+      await tester.tap(find.text('Grilovaná kuřecí prsa'));
+      await tester.pumpAndSettle();
 
-  testWidgets('Search screen supports scrolling through many results and saving',
-      (tester) async {
-    final manyFoods = List.generate(
-      20,
-      (i) => FoodSearchResult(
-        id: i + 1,
-        name: 'Potravina $i',
-        source: FoodSource.catalog,
-        kcalPer100: 100 + i.toDouble(),
-        proteinPer100: 10,
-        carbsPer100: 10,
-        fatPer100: 2,
-      ),
-    );
+      expect(find.text('Zápis jídla'), findsOneWidget);
+      expect(find.text('Grilovaná kuřecí prsa'), findsOneWidget);
+      expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
 
-    final fakeSearch = _FakeFoodSearchService(manyFoods);
-    final fakeDiary = _FakeDiaryEntryService();
+      await tester.enterText(find.byType(TextField), '175');
+      await tester.pumpAndSettle();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: TodayScreen(
-          foodSearchService: fakeSearch,
-          diaryEntryService: fakeDiary,
+      // 5. Back button on Detail goes directly back to TodayScreen
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(find.text('Zapsat jídlo'), findsOneWidget);
+      expect(fakeDiary.saveCalls, 0);
+      expect(fakeDiary.savedEntry, isNull);
+    },
+  );
+
+  testWidgets(
+    'Search screen supports scrolling through many results and saving',
+    (tester) async {
+      final manyFoods = List.generate(
+        20,
+        (i) => FoodSearchResult(
+          id: i + 1,
+          name: 'Potravina $i',
+          source: FoodSource.catalog,
+          kcalPer100: 100 + i.toDouble(),
+          proteinPer100: 10,
+          carbsPer100: 10,
+          fatPer100: 2,
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
 
-    await tester.tap(find.text('Zapsat jídlo'));
-    await tester.pumpAndSettle();
+      final fakeSearch = _FakeFoodSearchService(manyFoods);
+      final fakeDiary = _FakeDiaryEntryService();
 
-    await tester.enterText(find.byType(TextField), 'Potravina');
-    await tester.pump(const Duration(milliseconds: 160));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TodayScreen(
+            foodSearchService: fakeSearch,
+            diaryEntryService: fakeDiary,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('(20 výsledků)'), findsOneWidget);
+      await tester.tap(find.text('Zapsat jídlo'));
+      await tester.pumpAndSettle();
 
-    // Scroll to the last item
-    await tester.scrollUntilVisible(
-      find.text('Potravina 19'),
-      300,
-      scrollable: find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(find.text('Potravina 19'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Potravina');
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
 
-    // Tap it -> Detail -> Zapsat do deníku -> returns to TodayScreen
-    await tester.tap(find.text('Potravina 19'));
-    await tester.pumpAndSettle();
+      expect(find.text('(20 výsledků)'), findsOneWidget);
 
-    await tester.tap(find.text('Zapsat do deníku'));
-    await tester.pumpAndSettle();
+      // Scroll to the last item
+      await tester.scrollUntilVisible(
+        find.text('Potravina 19'),
+        300,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(find.text('Potravina 19'), findsOneWidget);
 
-    expect(fakeDiary.savedEntry, isNotNull);
-    expect(fakeDiary.savedEntry!.foodName, 'Potravina 19');
-    expect(find.text('Zapsat jídlo'), findsOneWidget);
-    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
-  });
+      // Tap it -> Detail -> Zapsat do deníku -> returns to TodayScreen
+      await tester.tap(find.text('Potravina 19'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Zapsat do deníku'));
+      await tester.pumpAndSettle();
+
+      expect(fakeDiary.savedEntry, isNotNull);
+      expect(fakeDiary.savedEntry!.foodName, 'Potravina 19');
+      expect(find.text('Zapsat jídlo'), findsOneWidget);
+      expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+    },
+  );
 }
