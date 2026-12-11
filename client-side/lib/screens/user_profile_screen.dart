@@ -338,7 +338,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  Widget _buildGuestAccountCard() {
+Widget _buildGuestAccountCard() {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -370,11 +370,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             gap: AppSpacing.smallGap,
             children: [
               FilledButton(
-                onPressed: _saving ? null : () => _showPlaceholder('Registrace'),
+                onPressed: () => _showPlaceholder('Registrace'),
                 style: FilledButton.styleFrom(
                   textStyle: AppTextStyles.primaryButtonLabel,
                   backgroundColor: AppColors.green,
                   foregroundColor: AppColors.white,
+                  disabledBackgroundColor: AppColors.green,
+                  disabledForegroundColor: AppColors.white,
                   minimumSize: const Size(0, 44),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadii.button),
@@ -383,7 +385,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 child: const Text('Registrovat se'),
               ),
               OutlinedButton(
-                onPressed: _saving ? null : () => _showPlaceholder('Přihlášení'),
+                onPressed: () => _showPlaceholder('Přihlášení'),
                 style: OutlinedButton.styleFrom(
                   textStyle: AppTextStyles.actionButtonLabel,
                   foregroundColor: AppColors.green,
