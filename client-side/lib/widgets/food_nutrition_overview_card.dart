@@ -47,9 +47,10 @@ class FoodNutritionOverviewCard extends StatelessWidget {
   static String formatNumber(double? value, {int decimals = 1}) {
     if (value == null) return '-';
     final fixed = value.toStringAsFixed(decimals);
-    final trimmed = fixed.contains('.')
+    var trimmed = fixed.contains('.')
         ? fixed.replaceFirst(RegExp(r'\.?0+$'), '')
         : fixed;
+    if (trimmed == '-0') trimmed = '0';
     return trimmed.replaceAll('.', ',');
   }
 
@@ -230,35 +231,15 @@ class FoodNutritionOverviewCard extends StatelessWidget {
             ),
           ] else ...[
             const Divider(color: AppColors.border, height: 20),
-            _detailRow(
-              'Bílkoviny',
-              proteinG,
-              labelColor: AppColors.macroProteinOver,
+            FoodNutritionDetailsSection(
+              proteinG: proteinG,
+              carbsG: carbsG,
+              sugarsG: sugarsG,
+              fatG: fatG,
+              saturatedFatG: saturatedFatG,
+              fibersG: fibersG,
+              saltG: saltG,
             ),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow(
-              'Sacharidy',
-              carbsG,
-              labelColor: AppColors.macroCarbsOver,
-            ),
-            const SizedBox(height: 4),
-            _detailRow('z toho cukry', sugarsG, indented: true),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow(
-              'Tuky',
-              fatG,
-              labelColor: AppColors.macroFatOver,
-            ),
-            const SizedBox(height: 4),
-            _detailRow(
-              'z toho nasycené mastné kyseliny',
-              saturatedFatG,
-              indented: true,
-            ),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow('Vláknina', fibersG),
-            const Divider(color: AppColors.border, height: 14),
-            _detailRow('Sůl', saltG, decimals: 2),
           ],
           const SizedBox(height: 14),
           Material(
@@ -344,6 +325,87 @@ class FoodNutritionOverviewCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shared list of detailed macro, sugar, saturated fat, fiber, and salt rows.
+class FoodNutritionDetailsSection extends StatelessWidget {
+  final double? kcal;
+  final double? proteinG;
+  final double? carbsG;
+  final double? sugarsG;
+  final double? fatG;
+  final double? saturatedFatG;
+  final double? fibersG;
+  final double? saltG;
+
+  const FoodNutritionDetailsSection({
+    super.key,
+    this.kcal,
+    required this.proteinG,
+    required this.carbsG,
+    required this.sugarsG,
+    required this.fatG,
+    required this.saturatedFatG,
+    required this.fibersG,
+    required this.saltG,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (kcal != null) ...[
+          AppKeyValueRow(
+            label: 'Energie',
+            value:
+                '${FoodNutritionOverviewCard.formatNumber(kcal, decimals: 0)} kcal',
+            labelStyle: const TextStyle(
+              fontSize: 15,
+              color: AppColors.green,
+              fontWeight: FontWeight.w600,
+            ),
+            valueStyle: const TextStyle(
+              fontSize: 15,
+              color: AppColors.green,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Divider(color: AppColors.border, height: 14),
+        ],
+        _detailRow(
+          'Bílkoviny',
+          proteinG,
+          labelColor: AppColors.macroProteinOver,
+        ),
+        const Divider(color: AppColors.border, height: 14),
+        _detailRow(
+          'Sacharidy',
+          carbsG,
+          labelColor: AppColors.macroCarbsOver,
+        ),
+        const SizedBox(height: 4),
+        _detailRow('z toho cukry', sugarsG, indented: true),
+        const Divider(color: AppColors.border, height: 14),
+        _detailRow(
+          'Tuky',
+          fatG,
+          labelColor: AppColors.macroFatOver,
+        ),
+        const SizedBox(height: 4),
+        _detailRow(
+          'z toho nasycené mastné kyseliny',
+          saturatedFatG,
+          indented: true,
+        ),
+        const Divider(color: AppColors.border, height: 14),
+        _detailRow('Vláknina', fibersG),
+        const Divider(color: AppColors.border, height: 14),
+        _detailRow('Sůl', saltG, decimals: 2),
+      ],
+    );
+  }
 
   Widget _detailRow(
     String label,
@@ -352,8 +414,9 @@ class FoodNutritionOverviewCard extends StatelessWidget {
     int decimals = 1,
     Color? labelColor,
   }) {
-    final text =
-        value == null ? '- g' : '${formatNumber(value, decimals: decimals)} g';
+    final text = value == null
+        ? '- g'
+        : '${FoodNutritionOverviewCard.formatNumber(value, decimals: decimals)} g';
     return AppKeyValueRow(
       label: label,
       value: text,
@@ -367,4 +430,273 @@ class FoodNutritionOverviewCard extends StatelessWidget {
           : null,
     );
   }
+}
+
+/// Shows a modal dialog displaying nutritional values per 100 g/ml for a food
+/// or recipe ingredient.
+Future<void> showFoodPer100NutritionDialog(
+  BuildContext context, {
+  required String name,
+  required String unit,
+  required double kcalPer100,
+  required double proteinPer100,
+  required double carbsPer100,
+  double? sugarsPer100,
+  required double fatPer100,
+  double? saturatedFatPer100,
+  double? fibersPer100,
+  double? saltPer100,
+}) {
+  final normalizedUnit = unit.trim().toLowerCase() == 'ml' ? 'ml' : 'g';
+  return showDialog<void>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    builder: (dialogContext) => Dialog(
+      key: const Key('ingredient_nutrition_dialog'),
+      backgroundColor: AppColors.background,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.dialog),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.cardTitle,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.smallGap),
+                  IconButton.filled(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    tooltip: 'Zavřít',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.lightGreen,
+                      foregroundColor: AppColors.green,
+                    ),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Výživové hodnoty na 100 $normalizedUnit',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.summaryMuted,
+                ),
+              ),
+              const SizedBox(height: 10),
+              MacroRatioBar(
+                segments: [
+                  MacroBarSegment(
+                    value: proteinPer100,
+                    color: AppColors.macroProteinOver,
+                  ),
+                  MacroBarSegment(
+                    value: carbsPer100,
+                    color: AppColors.macroCarbsOver,
+                  ),
+                  MacroBarSegment(
+                    value: fatPer100,
+                    color: AppColors.macroFat,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: FoodNutritionDetailsSection(
+                  kcal: kcalPer100,
+                  proteinG: proteinPer100,
+                  carbsG: carbsPer100,
+                  sugarsG: sugarsPer100,
+                  fatG: fatPer100,
+                  saturatedFatG: saturatedFatPer100,
+                  fibersG: fibersPer100,
+                  saltG: saltPer100,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Prompts the user when a saved food or recipe source has been modified or
+/// deleted after being added to a recipe ingredient list or diary entry.
+/// Returns `true` if `Aktualizovat` is pressed, `false` on `Ponechat`/`Zavřít`.
+Future<bool?> showFoodSourceChangedDialog(
+  BuildContext context, {
+  required String storedName,
+  required String storedUnit,
+  required double storedKcalPer100,
+  String? currentName,
+  String? currentUnit,
+  double? currentKcalPer100,
+  bool isMissing = false,
+  bool isMeal = false,
+  required String addedInLabel,
+  required String storedInLabel,
+}) {
+  final normalizedStoredUnit =
+      storedUnit.trim().toLowerCase() == 'ml' ? 'ml' : 'g';
+  final normalizedCurrentUnit =
+      (currentUnit ?? storedUnit).trim().toLowerCase() == 'ml' ? 'ml' : 'g';
+  final missing =
+      isMissing || currentName == null || currentKcalPer100 == null;
+  final storedText = FoodNutritionOverviewCard.formatNumber(
+    storedKcalPer100,
+    decimals: 1,
+  );
+  final currentText = currentKcalPer100 != null
+      ? FoodNutritionOverviewCard.formatNumber(currentKcalPer100, decimals: 1)
+      : '';
+
+  final titleText = missing
+      ? (isMeal ? 'Smazaný recept' : 'Smazaná potravina')
+      : (isMeal ? 'Změněný recept' : 'Změněná potravina');
+
+  final bodyText = missing
+      ? (isMeal
+            ? 'Recept „$storedName“ byl od přidání $addedInLabel '
+                'smazán nebo deaktivován. $storedInLabel '
+                'zůstávají uložené původní hodnoty.'
+            : 'Potravina „$storedName“ byla od přidání $addedInLabel '
+                'smazána nebo deaktivována. $storedInLabel '
+                'zůstávají uložené původní hodnoty.')
+      : (isMeal
+            ? 'Recept „$storedName“ byl od přidání $addedInLabel '
+                'upraven.\n\n'
+                '$storedInLabel: $storedText kcal / 100 $normalizedStoredUnit\n'
+                'Aktuálně ($currentName): $currentText kcal / '
+                '100 $normalizedCurrentUnit'
+            : 'Potravina „$storedName“ byla od přidání $addedInLabel '
+                'upravena.\n\n'
+                '$storedInLabel: $storedText kcal / 100 $normalizedStoredUnit\n'
+                'Aktuálně ($currentName): $currentText kcal / '
+                '100 $normalizedCurrentUnit');
+
+  return showDialog<bool>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    builder: (dialogContext) => Dialog(
+      backgroundColor: AppColors.background,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.dialog),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(
+                      color: AppColors.deleteSoftRed,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.error_outline,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.itemGap),
+                  Expanded(
+                    child: Text(
+                      titleText,
+                      style: AppTextStyles.cardTitle,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.itemGap),
+              Text(
+                bodyText,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.darkGreen,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sectionGap),
+              if (missing)
+                ElevatedButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.green,
+                    foregroundColor: AppColors.white,
+                    elevation: 0,
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.button),
+                    ),
+                  ),
+                  child: const Text('Zavřít'),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () =>
+                            Navigator.of(dialogContext).pop(false),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.darkGreen,
+                          minimumSize: const Size.fromHeight(44),
+                        ),
+                        child: const Text('Ponechat'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.smallGap),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () =>
+                            Navigator.of(dialogContext).pop(true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.green,
+                          foregroundColor: AppColors.white,
+                          elevation: 0,
+                          minimumSize: const Size.fromHeight(44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppRadii.button),
+                          ),
+                        ),
+                        child: const Text('Aktualizovat'),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

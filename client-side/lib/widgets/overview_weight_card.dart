@@ -118,7 +118,7 @@ class _OverviewWeightCardState extends State<OverviewWeightCard> {
                   onPressed: history == null
                       ? null
                       : () => _openHistory(history),
-                  icon: CupertinoIcons.pencil,
+                  icon: Icons.edit_outlined,
                 ),
               ],
             ),
@@ -364,7 +364,7 @@ class _MeasurementListState extends State<_MeasurementList> {
                   FilledButton(
                     style: FilledButton.styleFrom(
                       foregroundColor: AppColors.white,
-                      backgroundColor: AppColors.errorRed,
+                      backgroundColor: Theme.of(context).colorScheme.error,
                       minimumSize: const Size(0, 48),
                       padding: const EdgeInsets.all(AppSpacing.smallGap),
                     ),
@@ -434,7 +434,9 @@ class _MeasurementListState extends State<_MeasurementList> {
                   if (_error case final String error)
                     Text(
                       error,
-                      style: const TextStyle(color: AppColors.errorRed),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   if (_measurements.isEmpty)
                     const Text('Zatím nemáte žádné měření hmotnosti.'),
@@ -463,17 +465,29 @@ class _MeasurementListState extends State<_MeasurementList> {
                           onPressed: _deleting
                               ? null
                               : () => _edit(measurement),
-                          icon: const Icon(CupertinoIcons.pencil, size: 18),
+                          icon: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: const BoxDecoration(
+                              color: AppColors.lightGreen,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.edit_outlined,
+                              size: 19,
+                              color: AppColors.green,
+                            ),
+                          ),
                         ),
                         IconButton(
                           tooltip: 'Smazat měření',
                           onPressed: _deleting
                               ? null
                               : () => _delete(measurement),
-                          icon: const Icon(
+                          icon: Icon(
                             CupertinoIcons.trash,
                             size: 18,
-                            color: AppColors.errorRed,
+                            color: Theme.of(context).colorScheme.error,
                           ),
                         ),
                       ],

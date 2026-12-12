@@ -75,61 +75,73 @@ class AppScreenHeader extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 16, 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  IconButton(
-                    onPressed: onBack ?? () => Navigator.maybePop(context),
-                    icon: const Icon(Icons.chevron_left, size: 28),
-                    color: AppColors.darkGreen,
-                    tooltip: 'Zpět',
-                    padding: const EdgeInsets.all(4),
-                    style: IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      onPressed: onBack ?? () => Navigator.maybePop(context),
+                      icon: const Icon(Icons.chevron_left, size: 28),
+                      color: AppColors.darkGreen,
+                      tooltip: 'Zpět',
+                      padding: const EdgeInsets.all(4),
+                      style: IconButton.styleFrom(
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
                     ),
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.darkGreen,
-                          height: 1.05,
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.darkGreen,
+                            height: 1.05,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (trailing != null)
-                    trailing!
-                  else if (showDates)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 140),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: _datePill(_formatDate(cre)),
+                    const SizedBox(width: 8),
+                    if (trailing != null)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: (constraints.maxWidth * 0.42)
+                              .clamp(108.0, 160.0),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: trailing!,
+                        ),
+                      )
+                    else if (showDates)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: _datePill(_formatDate(cre)),
+                        ),
+                      )
+                    else
+                      // Keep identical row height when date pill is hidden.
+                      ExcludeSemantics(
+                        child: Opacity(
+                          opacity: 0,
+                          child: _pillHeightPlaceholder(),
+                        ),
                       ),
-                    )
-                  else
-                    // Keep identical row height when date pill is hidden.
-                    ExcludeSemantics(
-                      child: Opacity(
-                        opacity: 0,
-                        child: _pillHeightPlaceholder(),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
             const Divider(

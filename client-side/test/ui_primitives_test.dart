@@ -14,6 +14,7 @@ import 'package:calculate/widgets/app_screen_header.dart';
 import 'package:calculate/widgets/app_theme.dart';
 import 'package:calculate/widgets/app_tokens.dart';
 import 'package:calculate/widgets/bottom_navigation.dart';
+import 'package:calculate/widgets/drink_intake_bottom_sheet.dart';
 import 'package:calculate/widgets/primitives/app_card.dart';
 import 'package:calculate/widgets/primitives/app_controls.dart';
 import 'package:calculate/widgets/primitives/app_equal_row.dart';
@@ -781,15 +782,47 @@ void main() {
     await tester.pumpAndSettle();
 
     final detailTf = tester.widget<TextField>(find.byType(TextField));
-    expect(detailTf.textAlign, TextAlign.right);
+    expect(detailTf.textAlign, TextAlign.left);
     expect(detailTf.decoration?.hintText, '100');
     expect(detailTf.decoration?.hintStyle?.color, AppColors.hint);
     expect(detailTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
-    final detailUnit = tester.widget<Text>(
-      find.descendant(of: find.byType(TextField), matching: find.text('g')),
+    final detailUnitFinder = find.descendant(
+      of: find.byType(TextField),
+      matching: find.text('g'),
     );
+    final detailUnit = tester.widget<Text>(detailUnitFinder);
     expect(detailUnit.style?.color, AppColors.darkGreen);
     expect(detailUnit.style?.fontSize, 14.0);
+    expect(
+      tester.getCenter(detailUnitFinder).dx,
+      greaterThan(tester.getCenter(find.byType(TextField)).dx),
+    );
+
+    // 2b. DrinkIntakeBottomSheet full-row water field also aligns value left with unit on right.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: DrinkIntakeBottomSheet()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final waterField = find.byKey(const ValueKey('water_custom_amount_field'));
+    final waterTf = tester.widget<TextField>(
+      find.descendant(of: waterField, matching: find.byType(TextField)),
+    );
+    expect(waterTf.textAlign, TextAlign.left);
+    expect(waterTf.decoration?.hintText, '350');
+    expect(waterTf.decoration?.hintStyle?.color, AppColors.hint);
+    final waterUnitFinder = find.descendant(
+      of: waterField,
+      matching: find.text('ml'),
+    );
+    expect(tester.widget<Text>(waterUnitFinder).style?.color, AppColors.darkGreen);
+    expect(
+      tester.getCenter(waterUnitFinder).dx,
+      greaterThan(tester.getCenter(waterField).dx),
+    );
 
     // 3. EditProfileGoalsDialog fields use right-aligned italic hint + dark unit.
     await tester.pumpWidget(
@@ -865,5 +898,194 @@ void main() {
     );
     expect(kcalUnit.style?.color, AppColors.darkGreen);
     expect(kcalUnit.style?.fontSize, 13.0);
+  });
+
+  testWidgets(
+      'Activity logging screens use rounded pill input fields and banner radius matching food theme',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CustomActivityScreen(onSave: (_) async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final customInputs = tester
+        .widgetList<AppLabeledInputRow>(find.byType(AppLabeledInputRow))
+        .toList();
+    expect(customInputs, hasLength(3));
+    for (final row in customInputs) {
+      expect(row.borderRadius, AppRadii.pill);
+    }
+
+    final fakeDb = _FakeActivityDatabase([
+      Activity(
+        id: 1,
+        name: 'Nordic walking (chůze)',
+        kcalPerHourPerKg: 5.5,
+        hasDistance: true,
+      ),
+      Activity(
+        id: 2,
+        name: 'Běh',
+        kcalPerHourPerKg: 10.0,
+        hasDistance: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Activity search handles missing diacritics/punctuation and puts prefix matches first.
+    await tester.enterText(find.byType(TextField), 'ch');
+    await tester.pumpAndSettle();
+    expect(find.text('Nordic walking (chůze)'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Beh!');
+    await tester.pumpAndSettle();
+    expect(find.text('Běh'), findsOneWidget);
+
+    await tester.tap(find.text('Běh').last);
+    await tester.pumpAndSettle();
+
+    final banner = tester.widget<AppTintedBanner>(find.byType(AppTintedBanner));
+    expect(banner.borderRadius, AppRadii.banner);
+
+    final catalogInputs = tester
+        .widgetList<AppLabeledInputRow>(find.byType(AppLabeledInputRow))
+        .toList();
+    expect(catalogInputs, hasLength(2));
+    for (final row in catalogInputs) {
+      expect(row.borderRadius, AppRadii.pill);
+    }
+  });
+
+  testWidgets(
+      'Activity screens advance focus down across write-in fields like CustomFoodScreen',
+      (tester) async {
+    bool isFocused(Finder fieldFinder) {
+      final editable = find.descendant(
+        of: fieldFinder,
+        matching: find.byType(EditableText),
+      );
+      return tester.widget<EditableText>(editable).focusNode.hasFocus;
+    }
+
+    // 1. CustomActivityScreen: Název -> Vydaná energie -> Doba trvání -> Vzdálenost.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CustomActivityScreen(onSave: (_) async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final customFields = find.byType(TextField);
+    expect(customFields, findsNWidgets(4));
+
+    final nameField = customFields.at(0);
+    final energyField = customFields.at(1);
+    final customDurationField = customFields.at(2);
+    final customDistanceField = customFields.at(3);
+
+    expect(tester.widget<TextField>(nameField).textInputAction, TextInputAction.next);
+    expect(tester.widget<TextField>(energyField).textInputAction, TextInputAction.next);
+    expect(
+      tester.widget<TextField>(customDurationField).textInputAction,
+      TextInputAction.next,
+    );
+    expect(
+      tester.widget<TextField>(customDistanceField).textInputAction,
+      TextInputAction.done,
+    );
+
+    await tester.tap(nameField);
+    await tester.pump();
+    expect(isFocused(nameField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(energyField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(customDurationField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(customDistanceField), isTrue);
+
+    // 2. CatalogActivityScreen: Doba trvání -> Vzdálenost (when hasDistance) & Done (when !hasDistance).
+    final fakeDb = _FakeActivityDatabase([
+      Activity(id: 1, name: 'Běh', kcalPerHourPerKg: 10.0, hasDistance: true),
+      Activity(id: 2, name: 'Jóga', kcalPerHourPerKg: 3.0, hasDistance: false),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'Běh');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Běh').last);
+    await tester.pumpAndSettle();
+
+    final durationRunField = find.byType(TextField).at(0);
+    final distanceRunField = find.byType(TextField).at(1);
+    expect(
+      tester.widget<TextField>(durationRunField).textInputAction,
+      TextInputAction.next,
+    );
+    expect(
+      tester.widget<TextField>(distanceRunField).textInputAction,
+      TextInputAction.done,
+    );
+
+    await tester.tap(durationRunField);
+    await tester.pump();
+    expect(isFocused(durationRunField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(distanceRunField), isTrue);
+
+    // Activity without distance ends with TextInputAction.done on Doba trvání.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          key: const ValueKey('catalog_yoga_focus'),
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Jóga');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jóga').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).textInputAction,
+      TextInputAction.done,
+    );
   });
 }

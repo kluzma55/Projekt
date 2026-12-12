@@ -30,6 +30,7 @@ class AppLabeledInputRow extends StatelessWidget {
   final BoxConstraints fieldConstraints;
   final EdgeInsetsGeometry fieldContentPadding;
   final FormFieldValidator<String>? validator;
+  final String? errorText;
   final ValueChanged<String>? onChanged;
   final List<TextInputFormatter>? inputFormatters;
 
@@ -57,6 +58,7 @@ class AppLabeledInputRow extends StatelessWidget {
       vertical: AppSpacing.inputVertical,
     ),
     this.validator,
+    this.errorText,
     this.onChanged,
     this.inputFormatters,
   });
@@ -117,6 +119,7 @@ class AppLabeledInputRow extends StatelessWidget {
               borderRadius: borderRadius,
               constraints: fieldConstraints,
               contentPadding: fieldContentPadding,
+              errorText: errorText,
               errorStyle: const TextStyle(fontSize: 11),
               validator: validator,
             ),

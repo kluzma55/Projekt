@@ -107,6 +107,7 @@ Future<void> _handleValidEan(String ean) async {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Chyba při vyhledávání EAN kódu v databázi.'),
+          duration: Duration(milliseconds: 2500),
         ),
       );
       await _resumeScanning();

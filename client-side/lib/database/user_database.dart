@@ -7,6 +7,7 @@ import '../models/tables/diary_entry.dart';
 import '../models/tables/user_profile.dart';
 import '../models/tables/activity.dart';
 import '../models/tables/activity_log.dart';
+import '../models/in_memory/daily_summary_snapshot.dart';
 import 'food_database.dart';
 import '../models/tables/body_measurement.dart';
 import '../models/in_memory/macro_statistics.dart' show MacroGrams;
@@ -542,6 +543,19 @@ Future<int> insertCustomFood(CustomFood food) async {
     return maps.map((m) => CustomMeal.fromMap(m)).toList();
   }
 
+  /// Returns the [CustomMeal] with [id], or null if it does not exist.
+  Future<CustomMeal?> getCustomMealById(int id) async {
+    final db = await database;
+    final maps = await db.query(
+      'CustomMeal',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (maps.isEmpty) return null;
+    return CustomMeal.fromMap(maps.first);
+  }
+
   Future<List<CustomMeal>> searchCustomMealsByName(String query) async {
     final db = await database;
     final trimmed = query.trim();
@@ -863,6 +877,21 @@ Future<int> insertCustomFood(CustomFood food) async {
     return maps.map((m) => DiaryEntry.fromMap(m)).toList();
   }
 
+  /// Returns all [DiaryEntry] rows whose date falls within [startDate]..[endDate] inclusive.
+  Future<List<DiaryEntry>> getDiaryEntriesInRange(
+    String startDate,
+    String endDate,
+  ) async {
+    final db = await database;
+    final maps = await db.query(
+      'DiaryEntry',
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [startDate, endDate],
+      orderBy: 'date ASC, id ASC',
+    );
+    return maps.map((m) => DiaryEntry.fromMap(m)).toList();
+  }
+
   Future<int> updateDiaryEntry(DiaryEntry entry) async {
     final entryId = entry.id;
     if (entryId == null) return 0;
@@ -1076,6 +1105,7 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   Future<void> close() async {
+    DailySummarySnapshot.clearCacheFor(this);
     final db = _database ?? await _opening;
     if (db != null) {
       await db.close();

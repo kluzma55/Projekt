@@ -23,6 +23,22 @@ import 'drink_intake_bottom_sheet.dart';
 /// and [DiaryMainScreen] so adding water, food, or activities behaves
 /// identically for any selected date.
 abstract class DiaryActionFlows {
+  static final Expando<({DateTime selectedDate, int cardPage})>
+      _diarySessionByDb = Expando();
+
+  /// Stores the last browsed diary date and summary card page for [userDatabase]
+  /// so returning to "Deník" from bottom navigation preserves the user's state.
+  static void saveDiarySession({
+    UserDatabase? userDatabase,
+    required DateTime selectedDate,
+    required int cardPage,
+  }) {
+    _diarySessionByDb[userDatabase ?? UserDatabase.instance] = (
+      selectedDate: selectedDate,
+      cardPage: cardPage,
+    );
+  }
+
   /// Formats [date] as `YYYY-MM-DD` for database queries and persistence.
   static String formatDateKey(DateTime date) {
     final year = date.year.toString().padLeft(4, '0');
@@ -89,9 +105,13 @@ abstract class DiaryActionFlows {
     UserDatabase? userDatabase,
     FoodDatabase? foodDatabase,
     DiaryEntryService? diaryEntryService,
+    VoidCallback? onDeleted,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final targetDate = DateTime.tryParse(entry.date);
+    final effectiveUserDb = userDatabase ??
+        diaryEntryService?.userDatabase ??
+        UserDatabase.instance;
     return Navigator.push<DiaryEntry>(
       context,
       MaterialPageRoute(
@@ -99,12 +119,24 @@ abstract class DiaryActionFlows {
           food: entry.toFoodSearchResult(),
           selectedDate: targetDate,
           editingEntry: entry,
+          userDatabase: effectiveUserDb,
           diaryEntryService:
               diaryEntryService ??
               DiaryEntryService(
-                userDatabase: userDatabase,
+                userDatabase: effectiveUserDb,
                 foodDatabase: foodDatabase,
               ),
+          onDelete: (removed) async {
+            final id = removed.id;
+            if (id == null) {
+              throw StateError('Missing diary entry id');
+            }
+            final rows = await effectiveUserDb.deleteDiaryEntry(id);
+            if (rows <= 0) {
+              throw StateError('Diary entry no longer exists');
+            }
+          },
+          onDeleted: onDeleted,
         ),
       ),
     );
@@ -155,7 +187,6 @@ abstract class DiaryActionFlows {
           foodSearchService: foodSearchService,
           diaryEntryService: diaryEntryService,
           initialDate: DateTime.now(),
-          initialNotification: 'Jídlo bylo zapsáno do deníku.',
         ),
       ),
       (route) => false,
@@ -211,9 +242,21 @@ abstract class DiaryActionFlows {
     required UserDatabase userDb,
     required ActivityLog log,
     UserDatabase? injectedDatabase,
+    VoidCallback? onDeleted,
   }) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final targetDate = DateTime.tryParse(log.date);
+    Future<void> deleteActivity(ActivityLog removed) async {
+      final id = removed.id;
+      if (id == null) {
+        throw StateError('Missing activity log id');
+      }
+      final rows = await userDb.deleteActivityLog(id);
+      if (rows <= 0) {
+        throw StateError('Activity log no longer exists');
+      }
+    }
+
     return Navigator.push<ActivityLog>(
       context,
       MaterialPageRoute(
@@ -225,6 +268,8 @@ abstract class DiaryActionFlows {
                 onSave: (ActivityLog updated) async {
                   await userDb.updateActivityLog(updated);
                 },
+                onDelete: deleteActivity,
+                onDeleted: onDeleted,
               )
             : CustomActivityScreen(
                 selectedDate: targetDate,
@@ -232,6 +277,8 @@ abstract class DiaryActionFlows {
                 onSave: (ActivityLog updated) async {
                   await userDb.updateActivityLog(updated);
                 },
+                onDelete: deleteActivity,
+                onDeleted: onDeleted,
               ),
       ),
     );
@@ -352,6 +399,8 @@ abstract class DiaryActionFlows {
         );
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final savedDiarySession =
+        _diarySessionByDb[userDatabase ?? UserDatabase.instance];
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         pageBuilder: (routeContext, _, _) => switch (targetIndex) {
@@ -366,7 +415,9 @@ abstract class DiaryActionFlows {
             foodDatabase: foodDatabase,
             foodSearchService: foodSearchService,
             diaryEntryService: diaryEntryService,
-            initialDate: todayDate,
+            initialDate: savedDiarySession?.selectedDate ?? todayDate,
+            initialCardPage: savedDiarySession?.cardPage ?? 0,
+            currentDateProvider: todayDate != null ? () => todayDate : null,
           ),
           2 => OverviewScreen(
             userDatabase: userDatabase,

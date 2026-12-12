@@ -4,6 +4,7 @@ import '../database/user_database.dart';
 import '../models/tables/activity.dart';
 import '../models/tables/activity_log.dart';
 import '../models/tables/user_profile.dart';
+import '../services/search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
@@ -20,6 +21,8 @@ class CatalogActivityScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final ActivityLog? editingLog;
   final Future<void> Function(ActivityLog) onSave;
+  final Future<void> Function(ActivityLog)? onDelete;
+  final VoidCallback? onDeleted;
   final VoidCallback? onCustomActivity;
   final UserDatabase? userDatabase;
 
@@ -28,6 +31,8 @@ class CatalogActivityScreen extends StatefulWidget {
     this.selectedDate,
     this.editingLog,
     required this.onSave,
+    this.onDelete,
+    this.onDeleted,
     this.onCustomActivity,
     this.userDatabase,
   });
@@ -43,6 +48,7 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
   final _search = TextEditingController();
   final _duration = TextEditingController();
   final _distance = TextEditingController();
+  final _distanceFocusNode = FocusNode();
 
   List<Activity> _activities = [];
   Activity? _selected;
@@ -124,30 +130,27 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
     _search.dispose();
     _duration.dispose();
     _distance.dispose();
+    _distanceFocusNode.dispose();
     super.dispose();
   }
 
-  String _normalizeSearch(String text) {
-    const accented = 'áčďéěíňóřšťúůýž';
-    const normal = 'acdeeinorstuuyz';
-
-    String result = text.toLowerCase().trim();
-
-    for (int i = 0; i < accented.length; i++) {
-      result = result.replaceAll(accented[i], normal[i]);
-    }
-
-    return result;
-  }
-
   List<Activity> get _filteredActivities {
-    final query = _normalizeSearch(_search.text);
-
+    final query = _search.text.trim();
     if (query.isEmpty) return [];
 
-    return _activities
-        .where((activity) => _normalizeSearch(activity.name).contains(query))
-        .toList();
+    final ranked = <({Activity activity, int rank, int index})>[];
+    for (int i = 0; i < _activities.length; i++) {
+      final activity = _activities[i];
+      final rank = SearchService.matchRank([activity.name], query);
+      if (rank >= 0) {
+        ranked.add((activity: activity, rank: rank, index: i));
+      }
+    }
+    ranked.sort((a, b) {
+      final rankCmp = a.rank.compareTo(b.rank);
+      return rankCmp != 0 ? rankCmp : a.index.compareTo(b.index);
+    });
+    return ranked.map((entry) => entry.activity).toList();
   }
 
   int? get _minutes => int.tryParse(_duration.text.trim());
@@ -221,15 +224,25 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
 
     FocusScope.of(context).unfocus();
 
+    final editing = widget.editingLog;
+    final distanceKm = _selected!.hasDistance ? _distanceKm : null;
+    if (editing != null &&
+        _selected!.id == editing.activityId &&
+        _minutes == editing.durationMinutes &&
+        distanceKm == editing.distanceKm &&
+        (kcal - editing.burnedKcal).abs() < 0.001) {
+      Navigator.of(context).pop();
+      return;
+    }
+
     setState(() => _saving = true);
 
-    final editing = widget.editingLog;
     final log = ActivityLog(
       id: editing?.id,
       activityId: _selected!.id,
       activityName: _selected!.name,
       durationMinutes: _minutes!,
-      distanceKm: _selected!.hasDistance ? _distanceKm : null,
+      distanceKm: distanceKm,
       burnedKcal: kcal,
       date: editing?.date ??
           '${_date.year}-'
@@ -249,6 +262,48 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       setState(() {
         _saving = false;
         _saveError = 'Aktivitu se nepodařilo uložit.';
+      });
+    }
+  }
+
+  Future<void> _confirmAndDeleteActivity() async {
+    final editing = widget.editingLog;
+    if (_saving || editing == null) return;
+    FocusScope.of(context).unfocus();
+
+    final confirmed = await showDeleteConfirmDialog(
+      context,
+      title: 'Smazat záznam?',
+      message:
+          'Opravdu chcete odstranit aktivitu „${editing.activityName}“ z deníku?',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      if (widget.onDelete != null) {
+        await widget.onDelete!(editing);
+      } else {
+        final id = editing.id;
+        if (id == null) {
+          throw StateError('Missing activity log id');
+        }
+        final deletedRows = await _database.deleteActivityLog(id);
+        if (deletedRows <= 0) {
+          throw StateError('Activity log no longer exists');
+        }
+      }
+      if (!mounted) return;
+      widget.onDeleted?.call();
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = 'Záznam se nepodařilo smazat.';
       });
     }
   }
@@ -373,10 +428,10 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                     children: [
                       AppTintedBanner(
                         backgroundColor: AppColors.lightGreen,
-                        borderRadius: AppRadii.button,
+                        borderRadius: AppRadii.banner,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
+                          horizontal: 18,
+                          vertical: 14,
                         ),
                         child: Row(
                           children: [
@@ -433,6 +488,17 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                               controller: _duration,
                               enabled: !_saving,
                               integerOnly: true,
+                              borderRadius: AppRadii.pill,
+                              textInputAction: _selected!.hasDistance
+                                  ? TextInputAction.next
+                                  : TextInputAction.done,
+                              onFieldSubmitted: (_) {
+                                if (_selected!.hasDistance) {
+                                  _distanceFocusNode.requestFocus();
+                                } else {
+                                  FocusManager.instance.primaryFocus?.unfocus();
+                                }
+                              },
                               onChanged: (_) => setState(() {}),
                               validator: (value) => _validateNumber(
                                 value,
@@ -451,7 +517,12 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
                                 hintText: '5',
                                 unit: 'km',
                                 controller: _distance,
+                                focusNode: _distanceFocusNode,
                                 enabled: !_saving,
+                                borderRadius: AppRadii.pill,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) =>
+                                    FocusManager.instance.primaryFocus?.unfocus(),
                                 onChanged: (_) => setState(() {}),
                                 validator: (value) => _validateNumber(
                                   value,
@@ -511,14 +582,25 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
       ),
       footer: _selected == null
           ? null
-          : SaveEntryButton(
-              onPressed: _saveActivity,
-              loading: _saving,
-              errorMessage: _saveError,
-              label: widget.editingLog != null
-                  ? 'Uložit změny'
-                  : 'Zapsat do deníku',
-            ),
+          : widget.editingLog != null
+              ? AppActionFooter(
+                  secondaryButtonKey:
+                      const Key('catalog_activity_delete_button'),
+                  secondaryLabel: 'Smazat záznam',
+                  secondaryDestructive: true,
+                  onSecondaryPressed: _confirmAndDeleteActivity,
+                  primaryButtonKey: const Key('catalog_activity_save_button'),
+                  primaryLabel: 'Uložit změny',
+                  onPrimaryPressed: _saveActivity,
+                  loading: _saving,
+                  errorMessage: _saveError,
+                )
+              : SaveEntryButton(
+                  onPressed: _saveActivity,
+                  loading: _saving,
+                  errorMessage: _saveError,
+                  label: 'Zapsat do deníku',
+                ),
     );
   }
 
@@ -588,7 +670,7 @@ class _CatalogActivityScreenState extends State<CatalogActivityScreen> {
 
         return InkWell(
           onTap: _saving ? null : () => _selectActivity(activity),
-          borderRadius: BorderRadius.circular(AppRadii.chip),
+          borderRadius: BorderRadius.circular(AppRadii.banner),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Row(

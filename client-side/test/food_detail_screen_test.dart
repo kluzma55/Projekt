@@ -7,6 +7,7 @@ import 'package:calculate/screens/food_detail_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/primitives/app_macro_pill.dart';
+import 'package:calculate/widgets/save_entry_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -297,7 +298,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fakeService.savedEntry, isNull);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).decoration?.errorText,
+      'Zadejte prosím platné množství.',
+    );
     expect(find.text('Zadejte prosím platné množství.'), findsOneWidget);
+    expect(
+      tester.widget<SaveEntryButton>(find.byType(SaveEntryButton)).errorMessage,
+      isNull,
+    );
+
+    // Editing clears the field error immediately even if another invalid value is entered.
+    await tester.enterText(find.byType(TextField), '20001');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).decoration?.errorText,
+      isNull,
+    );
 
     await tester.enterText(find.byType(TextField), '1');
     await tester.pump();
@@ -309,7 +326,7 @@ void main() {
     expect(find.byType(DiaryMainScreen), findsOneWidget);
   });
 
-  testWidgets('Amount larger than 20000 g shows warning and blocks save',
+  testWidgets('Amount larger than 20000 g shows warning on field and blocks save',
       (tester) async {
     final fakeService = _FakeDiaryEntryService();
     await tester.pumpWidget(
@@ -327,15 +344,29 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
         '99999');
 
-    // 20001 g shows warning and blocks save.
+    // 20001 g blocks save and shows warning under Množství (not above button).
     await tester.enterText(find.byType(TextField), '20001');
     await tester.pump();
-    expect(find.text('Maximální množství je 20000 g.'), findsOneWidget);
-
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
     expect(fakeService.savedEntry, isNull);
-    expect(find.text('Maximální množství je 20000 g.'), findsNWidgets(2));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).decoration?.errorText,
+      'Maximální množství je 20000 g.',
+    );
+    expect(find.text('Maximální množství je 20000 g.'), findsOneWidget);
+    expect(
+      tester.widget<SaveEntryButton>(find.byType(SaveEntryButton)).errorMessage,
+      isNull,
+    );
+
+    // Editing clears the warning and keeps it hidden until next save attempt.
+    await tester.enterText(find.byType(TextField), '20002');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).decoration?.errorText,
+      isNull,
+    );
 
     // 20000 g succeeds.
     await tester.enterText(find.byType(TextField), '20000');
@@ -346,7 +377,7 @@ void main() {
     expect(fakeService.savedEntry!.amount, 20000);
   });
 
-  testWidgets('Amount larger than 20000 ml shows warning and blocks save',
+  testWidgets('Amount larger than 20000 ml shows warning on field and blocks save',
       (tester) async {
     final fakeService = _FakeDiaryEntryService();
     await tester.pumpWidget(
@@ -360,12 +391,18 @@ void main() {
 
     await tester.enterText(find.byType(TextField), '20001');
     await tester.pump();
-    expect(find.text('Maximální množství je 20000 ml.'), findsOneWidget);
-
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
     expect(fakeService.savedEntry, isNull);
-    expect(find.text('Maximální množství je 20000 ml.'), findsNWidgets(2));
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).decoration?.errorText,
+      'Maximální množství je 20000 ml.',
+    );
+    expect(find.text('Maximální množství je 20000 ml.'), findsOneWidget);
+    expect(
+      tester.widget<SaveEntryButton>(find.byType(SaveEntryButton)).errorMessage,
+      isNull,
+    );
   });
 
   testWidgets('Tapping množství field focuses it and opens number keyboard',

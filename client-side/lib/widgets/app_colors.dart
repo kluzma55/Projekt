@@ -149,7 +149,4 @@ abstract class AppColors {
 
   /// Warm gold icon accent for informational callout banners.
   static const infoBannerAccent = Color(0xFFB19A4A);
-
-  /// Inline validation and save error message color.
-  static const errorRed = Colors.red;
 }

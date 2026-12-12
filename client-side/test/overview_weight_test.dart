@@ -238,6 +238,10 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, find.byTooltip('Spravovat měření'));
     await _tap(tester, find.byTooltip('Upravit měření'));
+    await _tap(tester, find.text('Uložit'));
+    expect(find.byType(EditWeightDialog), findsNothing);
+    expect(find.text('Hmotnost byla uložena.'), findsNothing);
+    await _tap(tester, find.byTooltip('Upravit měření'));
     await tester.enterText(_weightField, '74.5');
     await _tap(tester, find.text('Uložit'));
     final list = find.byType(Dialog);

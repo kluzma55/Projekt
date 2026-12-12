@@ -184,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
     await openDrinkPopup(tester);
 
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(find.text('Rychlý výběr'), findsNothing);
     expect(find.text('Vlastní množství'), findsNothing);
     expect(find.text('Čistá voda'), findsNothing);
@@ -201,7 +201,7 @@ void main() {
     expect(size500, size100);
 
     final textField = tester.widget<TextField>(customTextFieldFinder());
-    expect(textField.textAlign, TextAlign.right);
+    expect(textField.textAlign, TextAlign.left);
     expect(textField.decoration?.hintText, '350');
     expect(textField.decoration?.hintStyle?.fontSize, 16);
     expect(textField.decoration?.hintStyle?.color, AppColors.hint);
@@ -236,7 +236,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Popup remains open; fluid not added yet.
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     final btn250 = tester.widget<OutlinedButton>(presetButtonFinder(250));
@@ -258,7 +258,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Přidat tekutiny'), findsNothing);
+    expect(find.text('Přidat nebo ubrat vodu'), findsNothing);
     expect(fakeDb.pureWaterByDate[testDateKey], 500.0);
     expect(
       find.byWidgetPredicate(
@@ -349,7 +349,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Vyberte nebo zadejte množství v ml'), findsOneWidget);
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     // Non-digit characters are stripped by digitsOnly formatter.
@@ -370,7 +370,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Vyberte nebo zadejte množství v ml'), findsOneWidget);
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     await tester.enterText(customFieldFinder, '05455');
@@ -393,7 +393,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Přidat tekutiny'), findsNothing);
+    expect(find.text('Přidat nebo ubrat vodu'), findsNothing);
     expect(fakeDb.pureWaterByDate[testDateKey], 350.0);
   });
 
@@ -476,7 +476,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Maximální množství je 20000 ml'), findsOneWidget);
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     await tester.enterText(customFieldFinder, '20001');
@@ -491,7 +491,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Přidat tekutiny'), findsNothing);
+    expect(find.text('Přidat nebo ubrat vodu'), findsNothing);
     expect(fakeDb.pureWaterByDate[testDateKey], 20000.0);
     expect(
       find.byWidgetPredicate(
@@ -859,7 +859,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isTrue);
 
-    await tester.tap(find.text('Přidat tekutiny'));
+    await tester.tap(find.text('Přidat nebo ubrat vodu'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isFalse);
   });
@@ -908,6 +908,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(milliseconds: 2500),
+    );
 
     // 2. Catalog activity flow
     await tester.tap(find.text('Zapsat aktivitu'));
@@ -1502,5 +1506,9 @@ void main() {
     expect(fakeDb.diaryEntries.length, 1);
     expect(fakeDb.diaryEntries.first.foodName, 'Tvarohová pěna');
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(milliseconds: 2500),
+    );
   });
 }

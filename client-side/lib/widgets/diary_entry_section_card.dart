@@ -30,6 +30,9 @@ class DiaryEntryItemData {
   final IconData? trailingIcon;
   final Color? trailingIconColor;
   final VoidCallback? onTap;
+  final Key? titleWarningKey;
+  final VoidCallback? onTitleWarningTap;
+  final String? titleWarningSemanticLabel;
   final Key? dismissKey;
   final ConfirmDismissCallback? confirmDismiss;
   final VoidCallback? onDismissed;
@@ -54,6 +57,9 @@ class DiaryEntryItemData {
     this.trailingIcon,
     this.trailingIconColor,
     this.onTap,
+    this.titleWarningKey,
+    this.onTitleWarningTap,
+    this.titleWarningSemanticLabel,
     this.dismissKey,
     this.confirmDismiss,
     this.onDismissed,
@@ -91,7 +97,7 @@ class DiaryStickySection extends StatelessWidget {
     this.rowBorderRadius = 10.0,
     this.rowGap = 4.0,
     this.bottomSpacing = 8.0,
-    this.rowHorizontalPaddingLeft = 8.0,
+    this.rowHorizontalPaddingLeft = 10.0,
     this.rowHorizontalPaddingRight = 10.0,
   });
 
@@ -421,14 +427,48 @@ class DiaryEntryRow extends StatelessWidget {
               spacing: 8,
               runSpacing: 2,
               children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkGreen,
+                if (item.onTitleWarningTap == null)
+                  Text(
+                    item.title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.darkGreen,
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.title,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      InkWell(
+                        key: item.titleWarningKey,
+                        onTap: item.onTitleWarningTap,
+                        customBorder: const CircleBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Icon(
+                            Icons.error_outline,
+                            size: 15,
+                            color: Theme.of(context).colorScheme.error,
+                            semanticLabel:
+                                item.titleWarningSemanticLabel ??
+                                'Potravina byla upravena',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
                 if (item.inlineBadgeIcon == null)
                   Text(
                     item.subtitle,

@@ -5,9 +5,11 @@ import '../models/tables/custom_food.dart';
 import '../models/tables/custom_meal.dart';
 import '../services/diary_entry_service.dart';
 import '../services/food_search_service.dart';
+import '../services/search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
+import '../widgets/food_nutrition_overview_card.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_search_bar.dart';
 import '../widgets/primitives/app_search_states.dart';
@@ -132,18 +134,32 @@ class _SavedCustomItemsScreenState extends State<SavedCustomItemsScreen> {
   }
 
   List<_SavedItemEntry> get _filteredItems {
-    final query = _searchController.text.trim().toLowerCase();
-    return _allItems.where((item) {
+    final query = _searchController.text.trim();
+    final typeFiltered = _allItems.where((item) {
       if (_filter == SavedCustomItemsFilter.foods && item.isMeal) return false;
       if (_filter == SavedCustomItemsFilter.meals && !item.isMeal) return false;
-      if (query.isNotEmpty) {
-        final matchesName = item.name.toLowerCase().contains(query);
-        final matchesEan =
-            item.food != null && item.food!.ean.toLowerCase().contains(query);
-        if (!matchesName && !matchesEan) return false;
-      }
       return true;
     }).toList();
+
+    if (query.isEmpty) return typeFiltered;
+
+    final ranked = <({_SavedItemEntry item, int rank, int index})>[];
+    for (int i = 0; i < typeFiltered.length; i++) {
+      final item = typeFiltered[i];
+      final candidates = <String>[
+        item.name,
+        if (item.food != null && item.food!.ean.isNotEmpty) item.food!.ean,
+      ];
+      final rank = SearchService.matchRank(candidates, query);
+      if (rank >= 0) {
+        ranked.add((item: item, rank: rank, index: i));
+      }
+    }
+    ranked.sort((a, b) {
+      final rankCmp = a.rank.compareTo(b.rank);
+      return rankCmp != 0 ? rankCmp : a.index.compareTo(b.index);
+    });
+    return ranked.map((entry) => entry.item).toList();
   }
 
   Future<void> _onScanEanPressed() async {
@@ -193,12 +209,8 @@ class _SavedCustomItemsScreenState extends State<SavedCustomItemsScreen> {
     showSavedNotification(context, result);
   }
 
-  static String _formatKcal(double kcal) {
-    if (kcal == kcal.roundToDouble()) {
-      return kcal.toInt().toString();
-    }
-    return kcal.toStringAsFixed(1).replaceAll('.', ',');
-  }
+  static String _formatKcal(double kcal) =>
+      FoodNutritionOverviewCard.formatNumber(kcal, decimals: 1);
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +221,7 @@ class _SavedCustomItemsScreenState extends State<SavedCustomItemsScreen> {
 
     return AppFormScaffold(
       header: const AppScreenHeader(
-        title: 'Uložené',
+        title: 'Vlastní jídla',
         showDates: false,
       ),
       scrollable: false,

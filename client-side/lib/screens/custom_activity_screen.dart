@@ -15,6 +15,8 @@ class CustomActivityScreen extends StatefulWidget {
   final DateTime? selectedDate;
   final ActivityLog? editingLog;
   final Future<void> Function(ActivityLog) onSave;
+  final Future<void> Function(ActivityLog)? onDelete;
+  final VoidCallback? onDeleted;
   final VoidCallback? onCatalogActivity;
 
   const CustomActivityScreen({
@@ -22,6 +24,8 @@ class CustomActivityScreen extends StatefulWidget {
     this.selectedDate,
     this.editingLog,
     required this.onSave,
+    this.onDelete,
+    this.onDeleted,
     this.onCatalogActivity,
   });
 
@@ -36,6 +40,9 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
   final _energy = TextEditingController();
   final _duration = TextEditingController();
   final _distance = TextEditingController();
+  final _energyFocusNode = FocusNode();
+  final _durationFocusNode = FocusNode();
+  final _distanceFocusNode = FocusNode();
 
   late final DateTime _date;
   bool _saving = false;
@@ -74,6 +81,9 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
     _energy.dispose();
     _duration.dispose();
     _distance.dispose();
+    _energyFocusNode.dispose();
+    _durationFocusNode.dispose();
+    _distanceFocusNode.dispose();
     super.dispose();
   }
 
@@ -121,19 +131,32 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
 
     FocusScope.of(context).unfocus();
 
+    final editing = widget.editingLog;
+    final activityName = _name.text.trim();
+    final burnedKcal = _parseNumber(_energy.text)!;
+    final durationMinutes = int.parse(_duration.text.trim());
+    final distanceKm = _parseNumber(_distance.text);
+    if (editing != null &&
+        activityName == editing.activityName &&
+        burnedKcal == editing.burnedKcal &&
+        durationMinutes == editing.durationMinutes &&
+        distanceKm == editing.distanceKm) {
+      Navigator.of(context).pop();
+      return;
+    }
+
     setState(() {
       _saving = true;
       _saveError = null;
     });
 
-    final editing = widget.editingLog;
     final activity = ActivityLog(
       id: editing?.id,
       activityId: null,
-      activityName: _name.text.trim(),
-      burnedKcal: _parseNumber(_energy.text)!,
-      durationMinutes: int.parse(_duration.text.trim()),
-      distanceKm: _parseNumber(_distance.text),
+      activityName: activityName,
+      burnedKcal: burnedKcal,
+      durationMinutes: durationMinutes,
+      distanceKm: distanceKm,
       date: editing?.date ??
           '${_date.year}-'
           '${_date.month.toString().padLeft(2, '0')}-'
@@ -152,6 +175,38 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
       setState(() {
         _saving = false;
         _saveError = 'Aktivitu se nepodařilo uložit.';
+      });
+    }
+  }
+
+  Future<void> _confirmAndDeleteActivity() async {
+    final editing = widget.editingLog;
+    final onDelete = widget.onDelete;
+    if (_saving || editing == null || onDelete == null) return;
+    FocusScope.of(context).unfocus();
+
+    final confirmed = await showDeleteConfirmDialog(
+      context,
+      title: 'Smazat záznam?',
+      message:
+          'Opravdu chcete odstranit aktivitu „${editing.activityName}“ z deníku?',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      await onDelete(editing);
+      if (!mounted) return;
+      widget.onDeleted?.call();
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = 'Záznam se nepodařilo smazat.';
       });
     }
   }
@@ -201,6 +256,8 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
               controller: _name,
               enabled: !_saving,
               textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: (_) => _energyFocusNode.requestFocus(),
               hintText: 'Chůze',
               validator: (value) {
                 if (_submitted && (value == null || value.trim().isEmpty)) {
@@ -223,7 +280,11 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     hintText: '30',
                     unit: 'kcal',
                     controller: _energy,
+                    focusNode: _energyFocusNode,
+                    textInputAction: TextInputAction.next,
+                    onFieldSubmitted: (_) => _durationFocusNode.requestFocus(),
                     enabled: !_saving,
+                    borderRadius: AppRadii.pill,
                     validator: (value) => _validateNumber(value, max: 9999),
                   ),
                   const Divider(color: AppColors.border, height: 20),
@@ -232,8 +293,12 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     hintText: '30',
                     unit: 'min',
                     controller: _duration,
+                    focusNode: _durationFocusNode,
+                    textInputAction: TextInputAction.next,
+                    onFieldSubmitted: (_) => _distanceFocusNode.requestFocus(),
                     enabled: !_saving,
                     integerOnly: true,
+                    borderRadius: AppRadii.pill,
                     validator: (value) =>
                         _validateNumber(value, integer: true, max: 1440),
                   ),
@@ -244,7 +309,12 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
                     hintText: '10',
                     unit: 'km',
                     controller: _distance,
+                    focusNode: _distanceFocusNode,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
                     enabled: !_saving,
+                    borderRadius: AppRadii.pill,
                     validator: (value) =>
                         _validateNumber(value, optional: true, max: 1000),
                   ),
@@ -282,12 +352,26 @@ class _CustomActivityScreenState extends State<CustomActivityScreen> {
           ],
         ),
       ),
-      footer: SaveEntryButton(
-        onPressed: _saveActivity,
-        loading: _saving,
-        errorMessage: _saveError,
-        label: widget.editingLog != null ? 'Uložit změny' : 'Zapsat do deníku',
-      ),
+      footer: widget.editingLog != null && widget.onDelete != null
+          ? AppActionFooter(
+              secondaryButtonKey: const Key('custom_activity_delete_button'),
+              secondaryLabel: 'Smazat záznam',
+              secondaryDestructive: true,
+              onSecondaryPressed: _confirmAndDeleteActivity,
+              primaryButtonKey: const Key('custom_activity_save_button'),
+              primaryLabel: 'Uložit změny',
+              onPrimaryPressed: _saveActivity,
+              loading: _saving,
+              errorMessage: _saveError,
+            )
+          : SaveEntryButton(
+              onPressed: _saveActivity,
+              loading: _saving,
+              errorMessage: _saveError,
+              label: widget.editingLog != null
+                  ? 'Uložit změny'
+                  : 'Zapsat do deníku',
+            ),
     );
   }
 }

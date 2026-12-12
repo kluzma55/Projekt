@@ -319,6 +319,12 @@ class _HydrationDatabase extends UserDatabase {
   Future<List<DiaryEntry>> getDiaryEntriesByDate(String date) async => [];
 
   @override
+  Future<List<DiaryEntry>> getDiaryEntriesInRange(
+    String startDate,
+    String endDate,
+  ) async => const [];
+
+  @override
   Future<HydrationAmounts> getHydrationSummaryByDate(String date) async =>
       days[date] ?? (pureWaterMl: 0.0, otherDrinksMl: 0.0);
 

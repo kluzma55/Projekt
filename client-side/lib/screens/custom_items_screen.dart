@@ -87,7 +87,7 @@ class _CustomItemsScreenState extends State<CustomItemsScreen> {
               onBack: () => Navigator.maybePop(context),
               trailing: AppHeaderActionPill(
                 key: const Key('custom_items_saved_button'),
-                label: 'Uložené',
+                label: 'Vlastní jídla',
                 icon: Icons.format_list_bulleted,
                 onTap: _openSavedItems,
               ),
@@ -110,6 +110,7 @@ class _CustomItemsScreenState extends State<CustomItemsScreen> {
                   horizontal: 12,
                 ),
                 onChanged: (index) {
+                  FocusManager.instance.primaryFocus?.unfocus();
                   setState(() {
                     _selectedTab = CustomItemTab.values[index];
                   });
@@ -117,25 +118,29 @@ class _CustomItemsScreenState extends State<CustomItemsScreen> {
               ),
             ),
             Expanded(
-              child: isFoodTab
-                  ? CustomFoodScreen(
-                      embedded: true,
-                      selectedDate: widget.selectedDate,
-                      userDatabase: widget.userDatabase,
-                      foodSearchService: widget.foodSearchService,
-                      diaryEntryService: widget.diaryEntryService,
-                      returnEntryOnSave: widget.returnEntryOnSave,
-                      initialEan: widget.initialEan,
-                      onFoodSaved: widget.onFoodSaved,
-                    )
-                  : CustomMealScreen(
-                      embedded: true,
-                      selectedDate: widget.selectedDate,
-                      userDatabase: widget.userDatabase,
-                      foodSearchService: widget.foodSearchService,
-                      diaryEntryService: widget.diaryEntryService,
-                      returnEntryOnSave: widget.returnEntryOnSave,
-                    ),
+              child: IndexedStack(
+                index: isFoodTab ? 0 : 1,
+                children: [
+                  CustomFoodScreen(
+                    embedded: true,
+                    selectedDate: widget.selectedDate,
+                    userDatabase: widget.userDatabase,
+                    foodSearchService: widget.foodSearchService,
+                    diaryEntryService: widget.diaryEntryService,
+                    returnEntryOnSave: widget.returnEntryOnSave,
+                    initialEan: widget.initialEan,
+                    onFoodSaved: widget.onFoodSaved,
+                  ),
+                  CustomMealScreen(
+                    embedded: true,
+                    selectedDate: widget.selectedDate,
+                    userDatabase: widget.userDatabase,
+                    foodSearchService: widget.foodSearchService,
+                    diaryEntryService: widget.diaryEntryService,
+                    returnEntryOnSave: widget.returnEntryOnSave,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

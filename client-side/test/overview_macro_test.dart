@@ -283,6 +283,12 @@ class _MacroDatabase extends UserDatabase {
   Future<List<DiaryEntry>> getDiaryEntriesByDate(String date) async => [];
 
   @override
+  Future<List<DiaryEntry>> getDiaryEntriesInRange(
+    String startDate,
+    String endDate,
+  ) async => const [];
+
+  @override
   Future<({double pureWaterMl, double otherDrinksMl})>
   getHydrationSummaryByDate(String date) async =>
       (pureWaterMl: 0.0, otherDrinksMl: 0.0);

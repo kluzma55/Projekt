@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../database/user_database.dart';
 import '../models/in_memory/macro_statistics.dart';
 import '../models/in_memory/weight_history.dart' show WeightPeriod;
+import '../services/diary_food_sync_service.dart';
 import 'app_colors.dart';
 import 'app_tokens.dart';
 import 'diary_date_header.dart';
@@ -94,6 +95,12 @@ class _MacroContentState extends State<_MacroContent>
 
   Future<MacroStatistics> _load() async {
     final section = widget.section;
+    try {
+      await DiaryFoodSyncService.syncRecentDays(
+        userDb: section.database,
+        today: section.today,
+      );
+    } catch (_) {}
     final cutoff = section.end.isAfter(section.today)
         ? section.today
         : section.end;

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:calculate/database/food_database.dart';
 import 'package:calculate/database/user_database.dart';
 import 'package:calculate/models/tables/user_profile.dart';
 import 'package:calculate/preview_user_profile.dart' as preview;
@@ -123,6 +124,11 @@ Future<void> _expectUpdatedSummary(WidgetTester tester, int tab) async {
 }
 
 void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
   testWidgets('Předvyplní cíle a uloží hodnoty s čárkou i tečkou', (
     tester,
   ) async {
@@ -268,8 +274,8 @@ void main() {
   ) async {
     final db = UserDatabase.instance;
     final temp = await tester.runAsync(() async {
-      sqfliteFfiInit();
-      databaseFactory = databaseFactoryFfi;
+      await FoodDatabase.instance.close();
+      await db.close();
       final directory = await Directory.systemTemp.createTemp(
         'profile_sqlite_',
       );
@@ -277,10 +283,15 @@ void main() {
       await db.database;
       return directory;
     });
-    addTearDown(() async {
-      await db.close();
-      await temp!.delete(recursive: true);
-    });
+    addTearDown(
+      () => tester.runAsync(() async {
+        await FoodDatabase.instance.close();
+        await db.close();
+        if (await temp!.exists()) {
+          await temp.delete(recursive: true);
+        }
+      }),
+    );
 
     await _openStoredProfile(tester);
     expect(find.text('70 kg'), findsNothing);
@@ -325,17 +336,13 @@ void main() {
       ('Cílová váha', '65.25'),
       ('Výška', '171'),
       ('Denní příjem', '2100'),
+      ('Denní výdej', '2700'),
       ('Bílkoviny', '120'),
       ('Sacharidy', '200'),
       ('Tuky', '70'),
     ]) {
       await _enter(tester, label, value);
     }
-    await _tap(tester, find.text('Uložit změny'));
-    expect(_decoration(tester, 'Denní výdej')?.errorText, 'Povinný údaj');
-    expect(await tester.runAsync(db.getUserProfile), isNull);
-    await _enter(tester, 'Denní výdej', '2700');
-    expect(_decoration(tester, 'Denní výdej')?.errorText, isNull);
     await _tap(tester, find.text('Uložit změny'));
     await _waitFor(
       tester,
@@ -377,6 +384,11 @@ void main() {
     expect(find.text('Upravit cíle'), findsNothing);
     await _open(tester);
     await _enter(tester, 'Cílová váha', '');
+    await _enter(tester, 'Denní výdej', '');
+    await _tap(tester, find.text('Uložit změny'));
+    expect(_decoration(tester, 'Denní výdej')?.errorText, 'Povinný údaj');
+    expect(_decoration(tester, 'Cílová váha')?.errorText, 'Povinný údaj');
+    await _enter(tester, 'Cílová váha', '66');
     await _enter(tester, 'Denní příjem', '2200');
     await _enter(tester, 'Denní výdej', '2850');
     await _enter(tester, 'Bílkoviny', '130,5');
@@ -457,7 +469,7 @@ void main() {
         'server_user_id': 123,
         'email': 'alex@example.com',
         'daily_water_goal_ml': 2500.0,
-        'target_weight_kg': null,
+        'target_weight_kg': 66.0,
         'daily_kcal_goal': 2200.0,
         'daily_kcal_expenditure_goal': 2850.0,
         'daily_protein_goal': 130.5,
@@ -542,4 +554,91 @@ void main() {
     expect(retried.dailyCarbsGoal, 210);
     expect(retried.dailyFatGoal, 67.5);
   });
+
+  testWidgets(
+    'První uložení cílů bez úprav automaticky uloží předvyplněné hodnoty',
+    (tester) async {
+      final db = UserDatabase.inMemory();
+      addTearDown(() => tester.runAsync(db.close));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: UserProfileScreen(userDatabase: db),
+        ),
+      );
+      await _waitFor(tester, find.text('Uložit údaje'));
+
+      await _enter(tester, 'Jméno (přezdívka)', 'Karel');
+      await _enter(tester, 'Věk', '31');
+      await _tap(tester, find.byType(DropdownButtonFormField<String>));
+      await _tap(tester, find.text('Muž').last);
+      await _tap(tester, find.text('Uložit údaje'));
+      expect(find.text('Upravit cíle'), findsOneWidget);
+
+      await _tap(tester, find.text('Uložit změny'));
+      await _waitFor(
+        tester,
+        find.text('Osobní údaje byly uloženy.\nCíle byly úspěšně uloženy.'),
+      );
+
+      final saved = (await tester.runAsync(db.getUserProfile))!;
+      expect(saved.weightKg, 70);
+      expect(saved.targetWeightKg, 65);
+      expect(saved.heightCm, 170);
+      expect(saved.dailyKcalGoal, 1950);
+      expect(saved.dailyKcalExpenditureGoal, 2500);
+      expect(saved.dailyProteinGoal, 120);
+      expect(saved.dailyCarbsGoal, 225);
+      expect(saved.dailyFatGoal, 65);
+      expect(saved.dailyWaterGoalMl, 2000);
+    },
+  );
+
+  testWidgets(
+    'Uložení nezměněných osobních údajů ani cílů nezobrazí notifikaci',
+    (tester) async {
+      final db = UserDatabase.inMemory();
+      addTearDown(() => tester.runAsync(db.close));
+      await tester.runAsync(
+        () => db.saveUserProfile(
+          (_) => UserProfile(
+            name: 'Alex',
+            age: 27,
+            gender: 'F',
+            weightKg: 68.5,
+            targetWeightKg: 65.25,
+            heightCm: 171,
+            dailyKcalGoal: 2100,
+            dailyKcalExpenditureGoal: 2700,
+            dailyProteinGoal: 120,
+            dailyCarbsGoal: 200,
+            dailyFatGoal: 70,
+            dailyWaterGoalMl: 2000,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: UserProfileScreen(userDatabase: db),
+        ),
+      );
+      await _waitFor(tester, find.text('Uložit údaje'));
+
+      await _tap(tester, find.text('Uložit údaje'));
+      await tester.pumpAndSettle();
+      expect(find.text('Osobní údaje byly uloženy.'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+
+      await _open(tester);
+      expect(find.text('Upravit cíle'), findsOneWidget);
+      await _tap(tester, find.text('Uložit změny'));
+      await tester.pumpAndSettle();
+      expect(find.text('Upravit cíle'), findsNothing);
+      expect(find.text('Cíle byly úspěšně uloženy.'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
 }

@@ -10,6 +10,7 @@ import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
 import '../widgets/diary_action_flows.dart';
+import '../widgets/food_nutrition_overview_card.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_search_bar.dart';
 import '../widgets/primitives/app_search_states.dart';
@@ -178,12 +179,8 @@ class _FoodSearchScreenState extends State<FoodSearchScreen> {
     }
   }
 
-  static String _formatKcal(double kcal) {
-    if (kcal == kcal.roundToDouble()) {
-      return kcal.toInt().toString();
-    }
-    return kcal.toStringAsFixed(1).replaceAll('.', ',');
-  }
+  static String _formatKcal(double kcal) =>
+      FoodNutritionOverviewCard.formatNumber(kcal, decimals: 1);
 
   @override
   Widget build(BuildContext context) {

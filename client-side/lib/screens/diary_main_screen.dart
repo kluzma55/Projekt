@@ -6,6 +6,7 @@ import '../models/in_memory/daily_summary_snapshot.dart';
 import '../models/tables/activity_log.dart';
 import '../models/tables/diary_entry.dart';
 import '../services/diary_entry_service.dart';
+import '../services/diary_food_sync_service.dart';
 import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_tokens.dart';
@@ -14,6 +15,7 @@ import '../widgets/daily_summary_card.dart';
 import '../widgets/diary_action_flows.dart';
 import '../widgets/diary_date_header.dart';
 import '../widgets/diary_entry_section_card.dart';
+import '../widgets/food_nutrition_overview_card.dart';
 import '../widgets/primitives/app_equal_row.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/saved_notification.dart';
@@ -26,6 +28,7 @@ class DiaryMainScreen extends StatefulWidget {
   final FoodSearchService? foodSearchService;
   final DiaryEntryService? diaryEntryService;
   final DateTime? initialDate;
+  final int initialCardPage;
   final DateTime Function()? currentDateProvider;
   final String? initialNotification;
 
@@ -36,6 +39,7 @@ class DiaryMainScreen extends StatefulWidget {
     this.foodSearchService,
     this.diaryEntryService,
     this.initialDate,
+    this.initialCardPage = 0,
     this.currentDateProvider,
     this.initialNotification,
   });
@@ -51,8 +55,13 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
   late DateTime _selectedDate;
 
   DailySummarySnapshot _summary = const DailySummarySnapshot();
+  Map<Object, DiaryEntrySourceChange> _outdatedFoodChanges = const {};
+  bool _hasLoadedFood = false;
+  bool _hasLoadedActivities = false;
 
   UserDatabase get _userDb => widget.userDatabase ?? UserDatabase.instance;
+
+  FoodDatabase get _foodDb => widget.foodDatabase ?? FoodDatabase.instance;
 
   DateTime get _today =>
       DiaryDateUtils.dateOnly((widget.currentDateProvider ?? DateTime.now)());
@@ -62,10 +71,13 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
   @override
   void initState() {
     super.initState();
+    _currentCardPage = widget.initialCardPage == 1 ? 1 : 0;
     final initial = widget.initialDate != null
         ? DiaryDateUtils.dateOnly(widget.initialDate!)
         : _today;
     _selectedDate = initial.isAfter(_today) ? _today : initial;
+    _restoreCachedSummaryForSelectedDate();
+    _rememberSessionState();
     _loadDailyData();
     if (widget.initialNotification != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -79,22 +91,86 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
   Future<void> _loadDailyData() async {
     final token = ++_loadToken;
     final date = _dateKey;
+    final today = _today;
 
     try {
       final snapshot = await DailySummarySnapshot.loadForDate(
         userDb: _userDb,
+        foodDb: _foodDb,
         dateKey: date,
+        today: today,
         loadActivityLogs: true,
         includeBasalMetabolism: true,
+      );
+      final outdatedChanges = await DiaryFoodSyncService.detectOutdatedEntries(
+        entries: snapshot.diaryEntries,
+        userDb: _userDb,
+        foodDb: _foodDb,
+        today: today,
       );
 
       if (!mounted || token != _loadToken) return;
       setState(() {
         _summary = snapshot;
+        _outdatedFoodChanges = outdatedChanges;
+        _hasLoadedFood = true;
+        _hasLoadedActivities = true;
       });
     } catch (_) {
       // Keep current state if database is unavailable in isolated widget tests.
+      if (mounted && token == _loadToken) {
+        setState(() {
+          _hasLoadedFood = true;
+          _hasLoadedActivities = true;
+        });
+      }
     }
+  }
+
+  void _restoreCachedSummaryForSelectedDate() {
+    final cached = DailySummarySnapshot.cachedForDate(
+      userDb: _userDb,
+      dateKey: _dateKey,
+    );
+    if (cached != null) {
+      _summary = cached.snapshot;
+      _hasLoadedFood = true;
+      _hasLoadedActivities =
+          cached.hasActivityLogs || cached.snapshot.activityKcal <= 0;
+    } else {
+      _hasLoadedFood = false;
+      _hasLoadedActivities = false;
+    }
+  }
+
+  Future<void> _showEntryChangedDialog(DiaryEntrySourceChange change) async {
+    final entry = change.entry;
+    final latest = change.latestSource;
+    final isMissing = change.isSourceMissing || latest == null;
+    final storedKcalPer100 = entry.amount > 0
+        ? entry.kcal * 100.0 / entry.amount
+        : entry.kcal;
+
+    final shouldUpdate = await showFoodSourceChangedDialog(
+      context,
+      storedName: entry.foodName,
+      storedUnit: entry.unit,
+      storedKcalPer100: storedKcalPer100,
+      currentName: latest?.name,
+      currentUnit: latest?.unit,
+      currentKcalPer100: latest?.kcalPer100,
+      isMissing: isMissing,
+      isMeal: entry.mealId != null,
+      addedInLabel: 'do deníku',
+      storedInLabel: 'V deníku',
+    );
+
+    if (shouldUpdate != true || !mounted || latest == null) return;
+
+    final updatedEntry = DiaryFoodSyncService.applySourceToEntry(entry, latest);
+    await _userDb.updateDiaryEntry(updatedEntry);
+    if (!mounted) return;
+    await _loadDailyData();
   }
 
   Future<Set<String>> _loadDatesWithEntriesInMonth(int year, int month) async {
@@ -119,8 +195,19 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
 
     setState(() {
       _selectedDate = clamped;
+      _outdatedFoodChanges = const {};
+      _restoreCachedSummaryForSelectedDate();
     });
+    _rememberSessionState();
     _loadDailyData();
+  }
+
+  void _rememberSessionState() {
+    DiaryActionFlows.saveDiarySession(
+      userDatabase: _userDb,
+      selectedDate: _selectedDate,
+      cardPage: _currentCardPage,
+    );
   }
 
   void _onPreviousDay() {
@@ -138,6 +225,26 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
 
   void _onBackToToday() {
     _selectDate(_today);
+  }
+
+  void _resetToTodayAndIntake() {
+    final today = _today;
+    final dateChanged = !DiaryDateUtils.isSameDay(_selectedDate, today);
+    final pageChanged = _currentCardPage != 0;
+    if (!dateChanged && !pageChanged) return;
+
+    setState(() {
+      _selectedDate = today;
+      _currentCardPage = 0;
+      if (dateChanged) {
+        _outdatedFoodChanges = const {};
+        _restoreCachedSummaryForSelectedDate();
+      }
+    });
+    _rememberSessionState();
+    if (dateChanged) {
+      _loadDailyData();
+    }
   }
 
   Future<void> _onOpenCalendar() async {
@@ -170,7 +277,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       setState(() {
         _currentCardPage = 0;
       });
-      showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
     }
   }
 
@@ -212,19 +318,11 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       setState(() {
         _currentCardPage = 1;
       });
-      showSavedNotification(context, 'Aktivita byla zapsána do deníku.');
     }
   }
 
   void _showDeleteError() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Záznam se nepodařilo smazat.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+    showErrorNotification(context, 'Záznam se nepodařilo smazat.');
   }
 
   Future<bool> _confirmDeleteDiaryEntry(DiaryEntry entry) async {
@@ -269,7 +367,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     final normalizedEntry = entry.isFluidIntake && entry.unit == 'g'
         ? entry.copyWith(unit: 'ml')
         : entry;
-    final updated = await DiaryActionFlows.editFood(
+    await DiaryActionFlows.editFood(
       context: context,
       entry: normalizedEntry,
       userDatabase: _userDb,
@@ -279,14 +377,10 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
 
     if (!mounted) return;
     await _loadDailyData();
-
-    if (updated != null && mounted) {
-      showSavedNotification(context, 'Změny byly uloženy.');
-    }
   }
 
   Future<void> _onEditActivityLog(ActivityLog log) async {
-    final updated = await DiaryActionFlows.editActivity(
+    await DiaryActionFlows.editActivity(
       context: context,
       userDb: _userDb,
       log: log,
@@ -295,18 +389,10 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
 
     if (!mounted) return;
     await _loadDailyData();
-
-    if (updated != null && mounted) {
-      showSavedNotification(context, 'Změny byly uloženy.');
-    }
   }
 
-  static String _formatAmount(double amount) {
-    if (amount == amount.roundToDouble()) {
-      return amount.toInt().toString();
-    }
-    return amount.toStringAsFixed(1).replaceAll('.', ',');
-  }
+  static String _formatAmount(double amount) =>
+      FoodNutritionOverviewCard.formatNumber(amount, decimals: 1);
 
   @override
   Widget build(BuildContext context) {
@@ -351,15 +437,22 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       ),
       bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 1,
-        onTap: (index) => DiaryActionFlows.handleBottomNavTap(
-          context: context,
-          currentIndex: 1,
-          targetIndex: index,
-          userDatabase: widget.userDatabase,
-          foodDatabase: widget.foodDatabase,
-          foodSearchService: widget.foodSearchService,
-          diaryEntryService: widget.diaryEntryService,
-        ),
+        onTap: (index) {
+          if (index == 1) {
+            _resetToTodayAndIntake();
+            return;
+          }
+          DiaryActionFlows.handleBottomNavTap(
+            context: context,
+            currentIndex: 1,
+            targetIndex: index,
+            userDatabase: widget.userDatabase,
+            foodDatabase: widget.foodDatabase,
+            foodSearchService: widget.foodSearchService,
+            diaryEntryService: widget.diaryEntryService,
+            todayDate: widget.currentDateProvider?.call(),
+          );
+        },
       ),
     );
   }
@@ -390,6 +483,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
           currentPage: _currentCardPage,
           onPageChanged: (index) {
             setState(() => _currentCardPage = index);
+            _rememberSessionState();
           },
           eatenKcal: _summary.eatenKcal,
           goalIntakeKcal: _summary.goalIntakeKcal,
@@ -438,6 +532,9 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
 
   List<Widget> _buildFoodEntrySlivers() {
     if (_summary.diaryEntries.isEmpty) {
+      if (!_hasLoadedFood) {
+        return const [SliverToBoxAdapter(child: SizedBox.shrink())];
+      }
       return const [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -475,6 +572,42 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     ];
   }
 
+  DiaryEntryItemData _buildFoodEntryItem(DiaryEntry entry) {
+    final entryKey = DiaryFoodSyncService.entryKey(entry);
+    final sourceChange = _outdatedFoodChanges[entryKey];
+
+    return DiaryEntryItemData(
+      dismissKey: entry.id != null
+          ? ValueKey('diary_food_item_${entry.id}')
+          : ObjectKey(entry),
+      title: entry.foodName,
+      subtitle:
+          '${_formatAmount(entry.amount)} ${entry.isFluidIntake && entry.unit == 'g' ? 'ml' : entry.unit}',
+      kcalText: '${entry.kcal.round()}',
+      kcalColor: AppColors.green,
+      backgroundColor:
+          entry.isFluidIntake ? AppColors.fluidEntryBg : AppColors.foodCardBg,
+      inlineBadgeIcon: entry.isFluidIntake ? Icons.water_drop : null,
+      inlineBadgeColor: AppColors.fluidEntryIcon,
+      inlineBadgeLabel:
+          entry.isFluidIntake ? 'Počítá se do tekutin' : null,
+      onTap: () => _onEditDiaryEntry(entry),
+      titleWarningKey: sourceChange != null
+          ? Key('diary_food_changed_warning_$entryKey')
+          : null,
+      onTitleWarningTap: sourceChange != null
+          ? () => _showEntryChangedDialog(sourceChange)
+          : null,
+      titleWarningSemanticLabel: sourceChange == null
+          ? null
+          : (entry.mealId != null
+                ? 'Recept byl upraven'
+                : 'Potravina byla upravena'),
+      confirmDismiss: (_) => _confirmDeleteDiaryEntry(entry),
+      onDismissed: () => _onDiaryEntryDismissed(entry),
+    );
+  }
+
   Widget _buildFoodCategorySliver(String mealType, List<DiaryEntry> items) {
     final totalKcal = items.fold<double>(0.0, (sum, e) => sum + e.kcal);
 
@@ -484,28 +617,7 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
       totalKcalText: '${totalKcal.round()}',
       accentColor: AppColors.green,
       items: [
-        for (final entry in items)
-          DiaryEntryItemData(
-            dismissKey: entry.id != null
-                ? ValueKey('diary_food_item_${entry.id}')
-                : ObjectKey(entry),
-            title: entry.foodName,
-            subtitle:
-                '${_formatAmount(entry.amount)} ${entry.isFluidIntake && entry.unit == 'g' ? 'ml' : entry.unit}',
-            kcalText: '${entry.kcal.round()}',
-            kcalColor: AppColors.green,
-            backgroundColor:
-                entry.isFluidIntake ? AppColors.fluidEntryBg : AppColors.foodCardBg,
-            inlineBadgeIcon: entry.isFluidIntake ? Icons.water_drop : null,
-            inlineBadgeColor: AppColors.fluidEntryIcon,
-            inlineBadgeLabel:
-                entry.isFluidIntake ? 'Počítá se do tekutin' : null,
-            leadingActionIcon: Icons.edit_outlined,
-            leadingActionIconColor: AppColors.summaryMuted,
-            onTap: () => _onEditDiaryEntry(entry),
-            confirmDismiss: (_) => _confirmDeleteDiaryEntry(entry),
-            onDismissed: () => _onDiaryEntryDismissed(entry),
-          ),
+        for (final entry in items) _buildFoodEntryItem(entry),
       ],
     );
   }
@@ -513,6 +625,9 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
   List<Widget> _buildActivitySlivers() {
     final activities = _summary.activityLogs;
     if (activities.isEmpty) {
+      if (!_hasLoadedActivities) {
+        return const [SliverToBoxAdapter(child: SizedBox.shrink())];
+      }
       return const [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -551,8 +666,6 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
               kcalText: '${log.burnedKcal.round()}',
               kcalColor: AppColors.activityAmber,
               backgroundColor: AppColors.foodCardBg,
-              leadingActionIcon: Icons.edit_outlined,
-              leadingActionIconColor: AppColors.summaryMuted,
               onTap: () => _onEditActivityLog(log),
               confirmDismiss: (_) => _confirmDeleteActivityLog(log),
               onDismissed: () => _onActivityLogDismissed(log),

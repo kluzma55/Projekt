@@ -27,6 +27,8 @@ class FoodDetailScreen extends StatefulWidget {
   final DiaryEntry? editingEntry;
   final DiaryEntryService? diaryEntryService;
   final UserDatabase? userDatabase;
+  final Future<void> Function(DiaryEntry)? onDelete;
+  final VoidCallback? onDeleted;
 
   const FoodDetailScreen({
     super.key,
@@ -38,6 +40,8 @@ class FoodDetailScreen extends StatefulWidget {
     this.editingEntry,
     this.diaryEntryService,
     this.userDatabase,
+    this.onDelete,
+    this.onDeleted,
   });
 
   @override
@@ -53,6 +57,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
 
   bool _showDetails = false;
   bool _saving = false;
+  String? _amountError;
   String? _error;
   double _dailyGoalKcal = 1950.0;
   double _otherEatenKcal = 0.0;
@@ -149,6 +154,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   void _onAmountChanged() {
     final text = _amountController.text.trim();
     setState(() {
+      _amountError = null;
       _error = null;
       if (text.isEmpty) {
         _nutrition = widget.food.nutritionFor(100);
@@ -254,23 +260,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     );
   }
 
-  String? get _inlineAmountWarning {
-    final text = _amountController.text.trim();
-    if (text.isEmpty) return null;
-    final parsed = int.tryParse(text);
-    if (parsed != null && parsed < DiaryEntryService.minAmount) {
-      return 'Minimální množství je 1 ${widget.food.unit}.';
-    }
-    if (parsed != null && parsed > DiaryEntryService.maxAmount) {
-      return 'Maximální množství je 20000 ${widget.food.unit}.';
-    }
-    return null;
-  }
-
-  String _formatErrors(List<DiaryEntryError> errors) {
-    if (errors.contains(DiaryEntryError.foodInactive)) {
-      return 'Tuto potravinu již nelze zapsat do deníku.';
-    }
+  String? _formatAmountError(List<DiaryEntryError> errors) {
     if (errors.contains(DiaryEntryError.invalidAmount)) {
       return 'Minimální množství je 1 ${widget.food.unit}.';
     }
@@ -280,21 +270,46 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     if (errors.contains(DiaryEntryError.invalidAmountFormat)) {
       return 'Zadejte prosím platné množství.';
     }
+    return null;
+  }
+
+  String? _formatGeneralError(List<DiaryEntryError> errors) {
+    if (errors.contains(DiaryEntryError.foodInactive)) {
+      return 'Tuto potravinu již nelze zapsat do deníku.';
+    }
     if (errors.contains(DiaryEntryError.invalidDate)) {
       return 'Neplatné datum záznamu.';
     }
     if (errors.contains(DiaryEntryError.invalidMealType)) {
       return 'Vyberte platný typ jídla.';
     }
-    return 'Záznam se nepodařilo uložit.';
+    if (errors.contains(DiaryEntryError.noFoodSelected)) {
+      return 'Záznam se nepodařilo uložit.';
+    }
+    return null;
   }
 
   Future<void> _save() async {
     if (_saving) return;
     FocusScope.of(context).unfocus();
 
+    final editing = widget.editingEntry;
+    final parsedAmount = int.tryParse(_amountController.text.trim());
+    final effectiveFluid = _isLiquid ? _isFluidIntake : false;
+    if (editing != null &&
+        parsedAmount != null &&
+        parsedAmount >= DiaryEntryService.minAmount &&
+        parsedAmount <= DiaryEntryService.maxAmount &&
+        parsedAmount.toDouble() == editing.amount &&
+        _mealType == editing.mealType &&
+        effectiveFluid == editing.isFluidIntake) {
+      await Navigator.maybePop(context);
+      return;
+    }
+
     setState(() {
       _saving = true;
+      _amountError = null;
       _error = null;
     });
 
@@ -303,21 +318,20 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
     try {
-      final editing = widget.editingEntry;
       final result = editing != null
           ? await _service.updateEntry(
               existingEntry: editing,
               selectedFood: widget.food,
               amountText: _amountController.text,
               mealType: _mealType,
-              isFluidIntake: _isLiquid ? _isFluidIntake : false,
+              isFluidIntake: effectiveFluid,
             )
           : await _service.saveEntry(
               selectedFood: widget.food,
               amountText: _amountController.text,
               mealType: _mealType,
               date: dateStr,
-              isFluidIntake: _isLiquid ? _isFluidIntake : false,
+              isFluidIntake: effectiveFluid,
             );
 
       if (!mounted) return;
@@ -331,9 +345,13 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           );
         }
       } else {
+        final amountError = _formatAmountError(result.errors);
+        final generalError = _formatGeneralError(result.errors);
         setState(() {
           _saving = false;
-          _error = _formatErrors(result.errors);
+          _amountError = amountError;
+          _error = generalError ??
+              (amountError == null ? 'Záznam se nepodařilo uložit.' : null);
         });
       }
     } catch (_) {
@@ -341,6 +359,47 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
       setState(() {
         _saving = false;
         _error = 'Záznam se nepodařilo uložit do deníku.';
+      });
+    }
+  }
+
+  Future<void> _confirmAndDelete() async {
+    final editing = widget.editingEntry;
+    if (_saving || editing == null) return;
+    FocusScope.of(context).unfocus();
+
+    final confirmed = await showDeleteConfirmDialog(
+      context,
+      title: 'Smazat záznam?',
+      message: 'Opravdu chcete odstranit záznam „${editing.foodName}“ z deníku?',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      if (widget.onDelete != null) {
+        await widget.onDelete!(editing);
+      } else {
+        final id = editing.id;
+        if (id == null) {
+          throw StateError('Missing diary entry id');
+        }
+        final deletedRows = await _userDb.deleteDiaryEntry(id);
+        if (deletedRows <= 0) {
+          throw StateError('Diary entry no longer exists');
+        }
+      }
+      if (!mounted) return;
+      widget.onDeleted?.call();
+      await Navigator.maybePop(context);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Záznam se nepodařilo smazat.';
       });
     }
   }
@@ -357,11 +416,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         title: 'Zápis jídla',
         createdAt: headerDate,
         onBack: () {
-          if (editing != null) {
-            Navigator.maybePop(context);
-          } else {
-            Navigator.of(context).popUntil((route) => route.isFirst);
-          }
+          if (!_saving) Navigator.maybePop(context);
         },
       ),
       body: Column(
@@ -390,12 +445,24 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           _buildNutritionCard(),
         ],
       ),
-      footer: SaveEntryButton(
-        onPressed: _save,
-        loading: _saving,
-        errorMessage: _error,
-        label: editing != null ? 'Uložit změny' : 'Zapsat do deníku',
-      ),
+      footer: editing != null
+          ? AppActionFooter(
+              secondaryButtonKey: const Key('food_detail_delete_entry_button'),
+              secondaryLabel: 'Smazat záznam',
+              secondaryDestructive: true,
+              onSecondaryPressed: _confirmAndDelete,
+              primaryButtonKey: const Key('food_detail_save_button'),
+              primaryLabel: 'Uložit změny',
+              onPrimaryPressed: _save,
+              loading: _saving,
+              errorMessage: _error,
+            )
+          : SaveEntryButton(
+              onPressed: _save,
+              loading: _saving,
+              errorMessage: _error,
+              label: 'Zapsat do deníku',
+            ),
     );
   }
 
@@ -452,7 +519,10 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           textInputAction: TextInputAction.done,
           hintText: '100',
           suffixText: widget.food.unit,
+          textAlign: TextAlign.left,
           numericUnitStyle: true,
+          errorText: _amountError,
+          focusedErrorBorderColor: Theme.of(context).colorScheme.error,
           contentPadding: const EdgeInsets.fromLTRB(
             AppSpacing.inputHorizontal,
             AppSpacing.inputVertical,
@@ -460,19 +530,6 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
             AppSpacing.inputVertical,
           ),
         ),
-        if (_inlineAmountWarning != null) ...[
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 12),
-            child: Text(
-              _inlineAmountWarning!,
-              style: const TextStyle(
-                color: AppColors.errorRed,
-                fontSize: 12,
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }

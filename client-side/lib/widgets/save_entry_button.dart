@@ -65,7 +65,10 @@ class SaveEntryButton extends StatelessWidget {
                   if (errorMessage != null) ...[
                     Text(
                       errorMessage!,
-                      style: const TextStyle(color: AppColors.errorRed, fontSize: 13),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 13,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
@@ -108,6 +111,33 @@ class SaveEntryButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows a confirmation dialog before deleting a diary entry or saved item.
+Future<bool> showDeleteConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Zrušit'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          style: TextButton.styleFrom(foregroundColor: AppColors.deleteRed),
+          child: const Text('Smazat'),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
 }
 
 /// Reusable pinned bottom footer supporting an optional [topSummary] banner,
@@ -178,8 +208,8 @@ class AppActionFooter extends StatelessWidget {
                   if (errorMessage != null) ...[
                     Text(
                       errorMessage!,
-                      style: const TextStyle(
-                        color: AppColors.errorRed,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
                         fontSize: 13,
                       ),
                       textAlign: TextAlign.center,

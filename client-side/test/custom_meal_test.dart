@@ -15,6 +15,8 @@ import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/app_theme.dart';
 import 'package:calculate/widgets/diary_action_flows.dart';
 import 'package:calculate/widgets/primitives/app_macro_pill.dart';
+import 'package:calculate/widgets/primitives/app_search_bar.dart';
+import 'package:calculate/widgets/save_entry_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -342,6 +344,31 @@ void main() {
       await tester.tap(find.byKey(const Key('custom_meal_save_button')));
       await tester.pump();
       expect(find.text('Vyplňte název receptu'), findsOneWidget);
+      expect(
+        find.text('Recept musí obsahovat alespoň 2 potraviny'),
+        findsOneWidget,
+      );
+      final nameErrorWidget =
+          tester.widget<Text>(find.text('Vyplňte název receptu'));
+      final ingredientsErrorWidget = tester.widget<Text>(
+        find.text('Recept musí obsahovat alespoň 2 potraviny'),
+      );
+      expect(
+        ingredientsErrorWidget.style?.color,
+        nameErrorWidget.style?.color ??
+            Theme.of(
+              tester.element(
+                find.text('Recept musí obsahovat alespoň 2 potraviny'),
+              ),
+            ).colorScheme.error,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AppActionFooter),
+          matching: find.text('Recept musí obsahovat alespoň 2 potraviny'),
+        ),
+        findsNothing,
+      );
 
       await tester.enterText(
         find.byKey(const Key('custom_meal_name_field')),
@@ -495,6 +522,9 @@ void main() {
       // Save recipe.
       await tester.tap(find.byKey(const Key('custom_meal_save_button')));
       await _pumpDb(tester);
+
+      expect(find.text('Recept se nepodařilo uložit.'), findsNothing);
+      expect(find.text('Recept „Ovesný nápoj“ byl uložen.'), findsOneWidget);
 
       final savedMeals =
           await tester.runAsync(() => UserDatabase.instance.getAllCustomMeals());
@@ -713,7 +743,7 @@ void main() {
       expect(find.text('Vlastní recept'), findsOneWidget);
       expect(find.byKey(const Key('custom_meal_name_field')), findsOneWidget);
 
-      // Navigate to Uložené.
+      // Navigate to Vlastní jídla.
       await tester.tap(find.byKey(const Key('custom_items_saved_button')));
       await _pumpDb(tester);
 
@@ -721,7 +751,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(SavedCustomItemsScreen),
-          matching: find.text('Uložené'),
+          matching: find.text('Vlastní jídla'),
         ),
         findsOneWidget,
       );
@@ -1080,7 +1110,20 @@ void main() {
       );
       expect(find.byKey(const Key('picker_amount_panel')), findsOneWidget);
       expect(find.text('Basmati rýže vařená'), findsOneWidget);
-      expect(find.text('121 kcal'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('picker_selected_food_card')),
+          matching: find.text('121 kcal'),
+        ),
+        findsOneWidget,
+      );
+      final amountPanelKcalText = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('picker_amount_panel')),
+          matching: find.text('121 kcal'),
+        ),
+      );
+      expect(amountPanelKcalText.style?.color, AppColors.green);
       expect(find.text('Avokádo'), findsNothing);
       expect(find.text('Banán'), findsNothing);
 
@@ -1125,6 +1168,25 @@ void main() {
       expect(find.byKey(const Key('picker_amount_panel')), findsNothing);
       expect(find.text('Avokádo'), findsOneWidget);
       expect(find.text('Banán'), findsOneWidget);
+      expect(find.text('Basmati rýže vařená'), findsOneWidget);
+
+      // Re-selecting a food and tapping the search bar also deselects it and hides the amount panel.
+      await tester.tap(find.text('Banán'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('picker_selected_food_card')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('picker_amount_panel')), findsOneWidget);
+
+      await tester.tap(find.byType(AppSearchBar));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('picker_selected_food_card')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('picker_amount_panel')), findsNothing);
+      expect(find.text('Avokádo'), findsOneWidget);
       expect(find.text('Basmati rýže vařená'), findsOneWidget);
     });
 
@@ -1259,7 +1321,10 @@ void main() {
         ),
       );
       expect(warningIcon.size, 15);
-      expect(warningIcon.color, AppColors.errorRed);
+      expect(
+        warningIcon.color,
+        Theme.of(tester.element(warning0)).colorScheme.error,
+      );
 
       // Tap (!) on Proteinová tyčinka -> "Ponechat" leaves old values and keeps (!).
       await tester.tap(warning0);
@@ -1307,6 +1372,470 @@ void main() {
       expect(find.text('Smazaná potravina'), findsOneWidget);
       await tester.tap(find.text('Zavřít'));
       await tester.pumpAndSettle();
+    });
+  });
+
+  group('CustomItemsScreen draft persistence', () {
+    setUp(databaseScope.setUp);
+    tearDown(databaseScope.tearDown);
+
+    testWidgets(
+        'zachová rozepsanou potravinu i recept při přepínání záložek a návštěvě Uložené, zapomene až po odchodu',
+        (tester) async {
+      _configurePhoneViewport(tester);
+
+      await tester.runAsync(
+        () => UserDatabase.instance.insertCustomFood(
+          CustomFood(name: 'Existující tvaroh', kcalPer100: 67, proteinG: 12),
+        ),
+      );
+
+      final fakeSearch = _FakeFoodSearchService(const [
+        FoodSearchResult(
+          id: 1,
+          name: 'Jablko',
+          source: FoodSource.catalog,
+          kcalPer100: 52,
+          proteinPer100: 0.3,
+          carbsPer100: 14,
+          fatPer100: 0.2,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CustomItemsScreen(
+                        userDatabase: UserDatabase.instance,
+                        foodSearchService: fakeSearch,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Otevřít vlastní'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Otevřít vlastní'));
+      await _pumpDb(tester);
+
+      // Fill Potravina draft.
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Rozepsaná potravina',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '315',
+      );
+
+      // Switch to Recept and fill draft + add 1 ingredient.
+      await tester.tap(find.text('Recept'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('custom_meal_name_field')),
+        'Rozepsaný recept',
+      );
+      await tester.tap(find.byKey(const Key('custom_meal_add_ingredient_button')));
+      await _pumpDb(tester);
+      await tester.tap(find.text('Jablko'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Přidat'));
+      await _pumpDb(tester);
+
+      // Switch back to Potravina -> draft still intact.
+      await tester.tap(find.text('Potravina'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rozepsaná potravina'), findsOneWidget);
+      expect(find.text('315'), findsOneWidget);
+
+      // Navigate to Uložené -> open a different saved food -> back -> back -> both drafts remain.
+      await tester.tap(find.byKey(const Key('custom_items_saved_button')));
+      await _pumpDb(tester);
+      await tester.tap(find.text('Existující tvaroh'));
+      await _pumpDb(tester);
+      expect(find.text('Upravit potravinu'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await _pumpDb(tester);
+      expect(find.byType(SavedCustomItemsScreen), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await _pumpDb(tester);
+
+      expect(find.text('Rozepsaná potravina'), findsOneWidget);
+      expect(find.text('315'), findsOneWidget);
+      await tester.tap(find.text('Recept'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rozepsaný recept'), findsOneWidget);
+      expect(find.text('Jablko'), findsOneWidget);
+
+      // Leaving CustomItemsScreen completely resets drafts on re-entry.
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Otevřít vlastní'));
+      await _pumpDb(tester);
+      expect(find.text('Rozepsaná potravina'), findsNothing);
+    });
+
+    testWidgets(
+        'chyby v receptu zůstanou trvale skryté po úpravě i při následném smazání textu nebo suroviny (i v editaci)',
+        (tester) async {
+      _configurePhoneViewport(tester);
+
+      final fakeSearch = _FakeFoodSearchService(const [
+        FoodSearchResult(
+          id: 1,
+          name: 'Jablko',
+          source: FoodSource.catalog,
+          kcalPer100: 52,
+          proteinPer100: 0.3,
+          carbsPer100: 14,
+          fatPer100: 0.2,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: CustomMealScreen(
+            userDatabase: UserDatabase.instance,
+            foodSearchService: fakeSearch,
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+
+      // Submit empty -> both warnings appear.
+      await tester.tap(find.byKey(const Key('custom_meal_save_button')));
+      await tester.pump();
+      expect(find.text('Vyplňte název receptu'), findsOneWidget);
+      expect(
+        find.text('Recept musí obsahovat alespoň 2 potraviny'),
+        findsOneWidget,
+      );
+
+      // Type in name then clear it -> name warning stays permanently hidden.
+      await tester.enterText(
+        find.byKey(const Key('custom_meal_name_field')),
+        'A',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název receptu'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('custom_meal_name_field')),
+        '',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název receptu'), findsNothing);
+
+      // Add 1 ingredient -> ingredient warning hides and stays hidden even if swiped away.
+      await tester.tap(find.byKey(const Key('custom_meal_add_ingredient_button')));
+      await _pumpDb(tester);
+      await tester.tap(find.text('Jablko'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Přidat'));
+      await _pumpDb(tester);
+      expect(
+        find.text('Recept musí obsahovat alespoň 2 potraviny'),
+        findsNothing,
+      );
+
+      // Also verify editing an existing meal follows the exact same sticky-hide behavior.
+      final mealId = await tester.runAsync(
+        () => UserDatabase.instance.insertCustomMeal(
+          CustomMeal(name: 'Existující recept', unit: 'g'),
+          const [
+            CustomMealIngredient(
+              mealId: 0,
+              foodId: 1,
+              foodName: 'Jablko',
+              amountGrams: 100,
+              kcal: 52,
+              proteinG: 0.3,
+              carbsG: 14,
+              fatG: 0.2,
+            ),
+          ],
+        ),
+      );
+      final savedMeal = (await tester.runAsync(
+        () => UserDatabase.instance.getAllCustomMeals(),
+      ))!
+          .firstWhere((m) => m.id == mealId);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('edit_meal_sticky_errors'),
+          theme: AppTheme.light(),
+          home: CustomMealScreen(
+            editingMeal: savedMeal,
+            userDatabase: UserDatabase.instance,
+            foodSearchService: fakeSearch,
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_meal_name_field')),
+        '',
+      );
+      await tester.tap(find.byKey(const Key('custom_meal_save_button')));
+      await tester.pump();
+      expect(find.text('Vyplňte název receptu'), findsOneWidget);
+      expect(
+        find.text('Recept musí obsahovat alespoň 2 potraviny'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('custom_meal_name_field')),
+        'B',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název receptu'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('custom_meal_name_field')),
+        '',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název receptu'), findsNothing);
+
+      // Unchanged existing recipe save produces no notification.
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('edit_meal_noop_save'),
+          theme: AppTheme.light(),
+          home: CustomMealScreen(
+            editingMeal: savedMeal,
+            userDatabase: UserDatabase.instance,
+            foodSearchService: fakeSearch,
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+      await tester.tap(find.byKey(const Key('custom_meal_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Recept „Kaše“ byl upraven.'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets(
+        'klepnutí na vybranou i přidanou surovinu zobrazí nutriční hodnoty na 100 g/ml',
+        (tester) async {
+      _configurePhoneViewport(tester);
+      await tester.runAsync(_resetDatabase);
+      addTearDown(() async {
+        await FoodDatabase.instance.close();
+        await UserDatabase.instance.close();
+      });
+
+      final fakeSearch = _FakeFoodSearchService([
+        const FoodSearchResult(
+          id: 1,
+          name: 'Řecký jogurt',
+          source: FoodSource.catalog,
+          kcalPer100: 96,
+          proteinPer100: 9.0,
+          carbsPer100: 3.5,
+          sugarsPer100: 3.2,
+          fatPer100: 5.0,
+          saturatedFatPer100: 3.1,
+          fibersPer100: 0.4,
+          saltPer100: 0.12,
+          unit: 'g',
+        ),
+        const FoodSearchResult(
+          id: 2,
+          name: 'Mandlové mléko',
+          source: FoodSource.catalog,
+          kcalPer100: 29,
+          proteinPer100: 7.04,
+          carbsPer100: 7.0,
+          fatPer100: 1.0,
+          unit: 'ml',
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: CustomMealScreen(
+            userDatabase: UserDatabase.instance,
+            foodSearchService: fakeSearch,
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+
+      // Open search picker, select Řecký jogurt, and tap selected card.
+      await tester.tap(find.byKey(const Key('custom_meal_add_ingredient_button')));
+      await _pumpDb(tester);
+      await tester.tap(find.text('Řecký jogurt'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('picker_selected_food_card')));
+      await tester.pumpAndSettle();
+
+      final pickerDialog = find.byKey(const Key('ingredient_nutrition_dialog'));
+      expect(pickerDialog, findsOneWidget);
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('Řecký jogurt')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: pickerDialog,
+          matching: find.text('Výživové hodnoty na 100 g'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('Energie')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('96 kcal')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('9 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('3,2 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('3,1 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('0,4 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pickerDialog, matching: find.text('0,12 g')),
+        findsOneWidget,
+      );
+
+      // Closing dialog keeps the selected food ready to be added.
+      await tester.tap(find.byTooltip('Zavřít'));
+      await tester.pumpAndSettle();
+      expect(pickerDialog, findsNothing);
+      expect(find.byKey(const Key('picker_selected_food_card')), findsOneWidget);
+      expect(find.byKey(const Key('picker_amount_panel')), findsOneWidget);
+
+      // Add 250 g of Řecký jogurt to the recipe.
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('picker_amount_panel')),
+          matching: find.byType(TextField),
+        ),
+        '250',
+      );
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('picker_amount_panel')),
+          matching: find.text('Přidat'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Added ingredient row shows scaled 250 g values (240 kcal), while tapping it
+      // shows its per-100 g nutritional details (96 kcal, 9 g protein, 3,2 g sugars).
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('ingredient_detail_tap_0')),
+          matching: find.text('240 kcal'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('ingredient_detail_tap_0')));
+      await tester.pumpAndSettle();
+
+      final addedDialog = find.byKey(const Key('ingredient_nutrition_dialog'));
+      expect(addedDialog, findsOneWidget);
+      expect(
+        find.descendant(
+          of: addedDialog,
+          matching: find.text('Výživové hodnoty na 100 g'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: addedDialog, matching: find.text('Energie')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: addedDialog, matching: find.text('96 kcal')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: addedDialog, matching: find.text('9 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: addedDialog, matching: find.text('3,5 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: addedDialog, matching: find.text('5 g')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: addedDialog, matching: find.text('3,2 g')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Zavřít'));
+      await tester.pumpAndSettle();
+      expect(addedDialog, findsNothing);
+
+      // Float precision / .0 trailing zeros must always format cleanly without ',0'.
+      await tester.tap(find.byKey(const Key('custom_meal_add_ingredient_button')));
+      await _pumpDb(tester);
+      await tester.tap(find.text('Mandlové mléko'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('picker_amount_panel')),
+          matching: find.text('Přidat'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('29 kcal'), findsOneWidget);
+      expect(find.text('29,0 kcal'), findsNothing);
+      expect(find.textContaining(',0 g'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('ingredient_detail_tap_1')),
+          matching: find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == 'B 7 g',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('ingredient_detail_tap_1')),
+          matching: find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == 'S 7 g',
+          ),
+        ),
+        findsOneWidget,
+      );
     });
   });
 }

@@ -14,6 +14,7 @@ class AppSearchBar extends StatefulWidget {
   final String hintText;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onTap;
   final VoidCallback? onClear;
   final bool showClearButton;
   final Widget? trailing;
@@ -32,6 +33,7 @@ class AppSearchBar extends StatefulWidget {
     required this.hintText,
     this.onChanged,
     this.onSubmitted,
+    this.onTap,
     this.onClear,
     this.showClearButton = true,
     this.trailing,
@@ -130,7 +132,10 @@ class _AppSearchBarState extends State<AppSearchBar> {
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: widget.enabled
-                          ? () => _effectiveFocusNode.requestFocus()
+                          ? () {
+                              _effectiveFocusNode.requestFocus();
+                              widget.onTap?.call();
+                            }
                           : null,
                       child: Padding(
                         padding: const EdgeInsets.only(left: 14, right: 8),
@@ -147,6 +152,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
                         focusNode: _effectiveFocusNode,
                         enabled: widget.enabled,
                         keyboardType: widget.keyboardType,
+                        onTap: widget.onTap,
                         onChanged: widget.onChanged,
                         onSubmitted: widget.onSubmitted,
                         onTapOutside: (_) =>

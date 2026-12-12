@@ -17,7 +17,7 @@ import 'app_colors.dart';
 ///   showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
 /// }
 ///
-/// // Custom duration (defaults to 3 seconds):
+/// // Custom duration (defaults to 2.5 seconds):
 /// showSavedNotification(
 ///   context,
 ///   'Aktivita byla zapsána do deníku.',
@@ -27,7 +27,7 @@ import 'app_colors.dart';
 void showSavedNotification(
   BuildContext context,
   String message, {
-  Duration duration = const Duration(seconds: 3),
+  Duration duration = const Duration(milliseconds: 2500),
 }) => _showNotification(
   context,
   message,
@@ -40,7 +40,7 @@ void showErrorNotification(BuildContext context, String message) =>
     _showNotification(
       context,
       message,
-      duration: const Duration(seconds: 3),
+      duration: const Duration(milliseconds: 2500),
       color: Theme.of(context).colorScheme.error,
       icon: Icons.error_outline,
     );

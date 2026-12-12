@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../database/user_database.dart';
 import '../models/in_memory/hydration_statistics.dart';
 import '../models/in_memory/weight_history.dart' show WeightPeriod;
+import '../services/diary_food_sync_service.dart';
 import 'app_colors.dart';
 import 'app_tokens.dart';
 import 'chart_goal_line.dart';
@@ -78,6 +79,12 @@ class _HydrationContentState extends State<_HydrationContent>
 
   Future<HydrationStatistics> _load() async {
     final section = widget.section;
+    try {
+      await DiaryFoodSyncService.syncRecentDays(
+        userDb: section.database,
+        today: section.today,
+      );
+    } catch (_) {}
     final cutoff = section.end.isAfter(section.today)
         ? section.today
         : section.end;

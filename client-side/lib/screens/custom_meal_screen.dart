@@ -11,11 +11,13 @@ import '../models/tables/custom_meal.dart';
 import '../models/tables/diary_entry.dart';
 import '../models/tables/food.dart';
 import '../services/diary_entry_service.dart';
+import '../services/diary_food_sync_service.dart';
 import '../services/food_search_service.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/app_screen_header.dart';
 import '../widgets/app_tokens.dart';
 import '../widgets/diary_action_flows.dart';
+import '../widgets/food_nutrition_overview_card.dart';
 import '../widgets/primitives/app_card.dart';
 import '../widgets/primitives/app_form_scaffold.dart';
 import '../widgets/primitives/app_macro_pill.dart';
@@ -60,20 +62,19 @@ class _MealIngredientDraft {
   bool get needsWarning => hasSourceChanged || isSourceMissing;
 
   bool differsFromSource(FoodSearchResult source) {
-    final sourceUnit = source.unit == 'ml' ? 'ml' : 'g';
-    if (source.name.trim() != ingredient.foodName.trim()) return true;
-    if (sourceUnit != ingredient.unit) return true;
-
-    bool differs(double a, double b) => (a - b).abs() > 0.05;
-
-    return differs(kcalPerUnit * 100.0, source.kcalPer100) ||
-        differs(proteinPerUnit * 100.0, source.proteinPer100) ||
-        differs(carbsPerUnit * 100.0, source.carbsPer100) ||
-        differs(sugarsPerUnit * 100.0, source.sugarsPer100 ?? 0.0) ||
-        differs(fatPerUnit * 100.0, source.fatPer100) ||
-        differs(saturatedFatPerUnit * 100.0, source.saturatedFatPer100 ?? 0.0) ||
-        differs(fibersPerUnit * 100.0, source.fibersPer100 ?? 0.0) ||
-        differs(saltPerUnit * 100.0, source.saltPer100 ?? 0.0);
+    return DiaryFoodSyncService.differsPer100Snapshot(
+      storedName: ingredient.foodName,
+      storedUnit: ingredient.unit,
+      storedKcalPer100: kcalPerUnit * 100.0,
+      storedProteinPer100: proteinPerUnit * 100.0,
+      storedCarbsPer100: carbsPerUnit * 100.0,
+      storedSugarsPer100: sugarsPerUnit * 100.0,
+      storedFatPer100: fatPerUnit * 100.0,
+      storedSaturatedFatPer100: saturatedFatPerUnit * 100.0,
+      storedFibersPer100: fibersPerUnit * 100.0,
+      storedSaltPer100: saltPerUnit * 100.0,
+      source: source,
+    );
   }
 
   void applySource(FoodSearchResult source) {
@@ -143,12 +144,8 @@ class _MealIngredientDraft {
     amountController.dispose();
   }
 
-  static String _formatEditableNumber(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-    return value.toStringAsFixed(1).replaceAll('.', ',');
-  }
+  static String _formatEditableNumber(double value) =>
+      FoodNutritionOverviewCard.formatNumber(value, decimals: 2);
 }
 
 /// Form screen for creating or editing a custom recipe/meal (`CustomMeal`).
@@ -196,8 +193,11 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
   CustomMeal? _editingMeal;
   String _unit = 'g';
   List<_MealIngredientDraft> _drafts = [];
+  List<CustomMealIngredient> _initialEditingIngredients = const [];
   bool _isLoadingIngredients = false;
   bool _isSaving = false;
+  String? _nameError;
+  String? _ingredientsError;
   String? _errorMessage;
 
   static final List<TextInputFormatter> _amountFormatters = [
@@ -242,13 +242,14 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
         }
         return;
       }
-      for (final draft in _drafts) {
-        draft.dispose();
-      }
+      final oldDrafts = _drafts;
       setState(() {
         _drafts = loadedDrafts;
+        _initialEditingIngredients = items.toList();
         _isLoadingIngredients = false;
+        _ingredientsError = null;
       });
+      _disposeDraftsAfterFrame(oldDrafts);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLoadingIngredients = false);
@@ -328,25 +329,32 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
     }
   }
 
-  void _resetForm() {
-    for (final draft in _drafts) {
-      draft.dispose();
-    }
-    setState(() {
-      _editingMeal = null;
-      _unit = 'g';
-      _errorMessage = null;
-      _nameController.clear();
-      _drafts = [];
+  void _disposeDraftsAfterFrame(List<_MealIngredientDraft> drafts) {
+    if (drafts.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final draft in drafts) {
+        draft.dispose();
+      }
     });
   }
 
-  String _formatNumber(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-    return value.toStringAsFixed(1).replaceAll('.', ',');
+  void _resetForm() {
+    final oldDrafts = _drafts;
+    setState(() {
+      _editingMeal = null;
+      _unit = 'g';
+      _nameError = null;
+      _ingredientsError = null;
+      _errorMessage = null;
+      _nameController.clear();
+      _drafts = [];
+      _initialEditingIngredients = const [];
+    });
+    _disposeDraftsAfterFrame(oldDrafts);
   }
+
+  String _formatNumber(double value) =>
+      FoodNutritionOverviewCard.formatNumber(value, decimals: 1);
 
   double get _totalWeight =>
       _drafts.fold(0.0, (sum, d) => sum + d.ingredient.amountGrams);
@@ -407,6 +415,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
 
     if (newIngredient != null && mounted) {
       setState(() {
+        _ingredientsError = null;
         _errorMessage = null;
         _drafts = [
           ..._drafts,
@@ -433,46 +442,85 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
       copy.removeAt(idx);
       _drafts = copy;
     });
-    draft.dispose();
+    _disposeDraftsAfterFrame([draft]);
+  }
+
+  bool _hasMealChanges(
+    CustomMeal nextMeal,
+    List<CustomMealIngredient> nextIngredients,
+    CustomMeal previousMeal,
+  ) {
+    if (nextMeal.name != previousMeal.name ||
+        nextMeal.unit != previousMeal.unit ||
+        nextIngredients.length != _initialEditingIngredients.length) {
+      return true;
+    }
+    for (int i = 0; i < nextIngredients.length; i++) {
+      final a = nextIngredients[i];
+      final b = _initialEditingIngredients[i];
+      if (a.foodId != b.foodId ||
+          a.customFoodId != b.customFoodId ||
+          a.foodName != b.foodName ||
+          a.unit != b.unit ||
+          (a.amountGrams - b.amountGrams).abs() > 1e-6 ||
+          (a.kcal - b.kcal).abs() > 1e-6) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> _saveMeal({bool logToDiaryAfterSave = false}) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _errorMessage = null);
+    final mealName = _nameController.text.trim();
+    final nameErr = mealName.isEmpty ? 'Vyplňte název receptu' : null;
+    final ingErr = _drafts.length < 2
+        ? 'Recept musí obsahovat alespoň 2 potraviny'
+        : null;
 
-    final isFormValid = _formKey.currentState?.validate() ?? false;
-    if (!isFormValid) return;
-
-    if (_drafts.length < 2) {
-      setState(() {
-        _errorMessage = 'Recept musí obsahovat alespoň 2 potraviny';
-      });
-      return;
-    }
-
+    bool hasInvalidAmounts = false;
     for (final draft in _drafts) {
       final parsed = CustomFood.parseNullableNumber(draft.amountController.text);
       if (parsed == null || parsed <= 0 || !parsed.isFinite) {
-        setState(() {
-          _errorMessage = 'Zadejte množství větší než 0 u všech surovin.';
-        });
-        return;
+        hasInvalidAmounts = true;
+        break;
       }
     }
+
+    setState(() {
+      _nameError = nameErr;
+      _ingredientsError = ingErr;
+      _errorMessage = hasInvalidAmounts
+          ? 'Zadejte množství větší než 0 u všech surovin.'
+          : null;
+    });
+    if (nameErr != null || ingErr != null || hasInvalidAmounts) return;
 
     setState(() => _isSaving = true);
     try {
       final mealName = _nameController.text.trim();
-      final wasEditing = _editingMeal != null;
+      final existing = _editingMeal;
+      final wasEditing = existing != null;
       final ingredients = _drafts.map((d) => d.ingredient).toList();
 
       final draftMeal = CustomMeal.fromIngredients(
-        id: _editingMeal?.id,
+        id: existing?.id,
         name: mealName,
-        totalPortions: _editingMeal?.totalPortions ?? 1,
+        totalPortions: existing?.totalPortions ?? 1,
         unit: _unit,
         ingredients: ingredients,
       );
+
+      if (wasEditing && !_hasMealChanges(draftMeal, ingredients, existing)) {
+        if (logToDiaryAfterSave && existing.id != null) {
+          await _openMealDetailForDiary(existing);
+          return;
+        }
+        if (widget.openedFromSaved && Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+        return;
+      }
 
       late final CustomMeal savedMeal;
       if (!wasEditing) {
@@ -498,7 +546,10 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
       if (!wasEditing) {
         _resetForm();
       } else {
-        setState(() => _editingMeal = savedMeal);
+        setState(() {
+          _editingMeal = savedMeal;
+          _initialEditingIngredients = ingredients.toList();
+        });
       }
 
       if (logToDiaryAfterSave && savedMeal.id != null) {
@@ -625,7 +676,7 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
         },
         trailing: AppHeaderActionPill(
           key: const Key('custom_meal_saved_button'),
-          label: 'Uložené',
+          label: 'Vlastní jídla',
           icon: Icons.format_list_bulleted,
           onTap: _openSavedItems,
         ),
@@ -636,6 +687,8 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
   }
 
   Widget _buildFormBody() {
+    final errorColor = Theme.of(context).colorScheme.error;
+    final hasIngredientsError = _ingredientsError != null;
     return Form(
       key: _formKey,
       child: Column(
@@ -649,16 +702,16 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
             enabled: !_isSaving,
             textCapitalization: TextCapitalization.sentences,
             hintText: 'Např. Kuřecí rizoto se zeleninou',
+            errorText: _nameError,
             constraints: const BoxConstraints(minHeight: 46),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 12,
             ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return 'Vyplňte název receptu';
+            onChanged: (_) {
+              if (_nameError != null) {
+                setState(() => _nameError = null);
               }
-              return null;
             },
           ),
           const SizedBox(height: 10),
@@ -738,23 +791,57 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                 child: CircularProgressIndicator(color: AppColors.green),
               ),
             )
-          else if (_drafts.isEmpty)
-            AppCard(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'Zatím jste nepřidali žádné potraviny.',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.bodyMuted,
-              ),
-            )
           else
-            ListView.separated(
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _drafts.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 5),
-              itemBuilder: (context, index) => _buildIngredientRow(index),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_drafts.isEmpty)
+                  AppCard(
+                    padding: const EdgeInsets.all(16),
+                    borderColor:
+                        hasIngredientsError ? errorColor : AppColors.border,
+                    child: Text(
+                      'Zatím jste nepřidali žádné potraviny.',
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.bodyMuted,
+                    ),
+                  )
+                else if (hasIngredientsError)
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: errorColor, width: 1.0),
+                    ),
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _drafts.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 5),
+                      itemBuilder: (context, index) => _buildIngredientRow(index),
+                    ),
+                  )
+                else
+                  ListView.separated(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _drafts.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 5),
+                    itemBuilder: (context, index) => _buildIngredientRow(index),
+                  ),
+                if (hasIngredientsError) ...[
+                  const SizedBox(height: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 14),
+                    child: Text(
+                      _ingredientsError!,
+                      style: TextStyle(color: errorColor, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ],
             ),
         ],
       ),
@@ -767,123 +854,17 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
     final latest = draft.latestSource;
     final isMissing = draft.isSourceMissing || latest == null;
 
-    final currentUnit = latest != null && latest.unit == 'ml' ? 'ml' : 'g';
-    final storedKcalPer100 = _formatNumber(draft.kcalPerUnit * 100.0);
-    final currentKcalPer100 =
-        latest != null ? _formatNumber(latest.kcalPer100) : '';
-
-    final shouldUpdate = await showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (dialogContext) => Dialog(
-        backgroundColor: AppColors.background,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.dialog),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: const BoxDecoration(
-                        color: AppColors.deleteSoftRed,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.error_outline,
-                        size: 18,
-                        color: AppColors.errorRed,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.itemGap),
-                    Expanded(
-                      child: Text(
-                        isMissing ? 'Smazaná potravina' : 'Změněná potravina',
-                        style: AppTextStyles.cardTitle,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.itemGap),
-                Text(
-                  isMissing
-                      ? 'Potravina „${ing.foodName}“ byla od přidání do '
-                          'receptu smazána nebo deaktivována. V receptu '
-                          'zůstávají uložené původní hodnoty.'
-                      : 'Potravina „${ing.foodName}“ byla od přidání do '
-                          'receptu upravena.\n\n'
-                          'V receptu: $storedKcalPer100 kcal / 100 ${ing.unit}\n'
-                          'Aktuálně (${latest.name}): $currentKcalPer100 kcal / '
-                          '100 $currentUnit',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.darkGreen,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-                if (isMissing)
-                  ElevatedButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.green,
-                      foregroundColor: AppColors.white,
-                      elevation: 0,
-                      minimumSize: const Size.fromHeight(44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadii.button),
-                      ),
-                    ),
-                    child: const Text('Zavřít'),
-                  )
-                else
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(false),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.darkGreen,
-                            minimumSize: const Size.fromHeight(44),
-                          ),
-                          child: const Text('Ponechat'),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.smallGap),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () =>
-                              Navigator.of(dialogContext).pop(true),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.green,
-                            foregroundColor: AppColors.white,
-                            elevation: 0,
-                            minimumSize: const Size.fromHeight(44),
-                            shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadii.button),
-                            ),
-                          ),
-                          child: const Text('Aktualizovat'),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final shouldUpdate = await showFoodSourceChangedDialog(
+      context,
+      storedName: ing.foodName,
+      storedUnit: ing.unit,
+      storedKcalPer100: draft.kcalPerUnit * 100.0,
+      currentName: latest?.name,
+      currentUnit: latest?.unit,
+      currentKcalPer100: latest?.kcalPer100,
+      isMissing: isMissing,
+      addedInLabel: 'do receptu',
+      storedInLabel: 'V receptu',
     );
 
     if (shouldUpdate == true && mounted && index < _drafts.length && latest != null) {
@@ -892,6 +873,24 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
         _drafts[index].applySource(latest);
       });
     }
+  }
+
+  Future<void> _showDraftNutritionDialog(_MealIngredientDraft draft) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ing = draft.ingredient;
+    return showFoodPer100NutritionDialog(
+      context,
+      name: ing.foodName,
+      unit: ing.unit,
+      kcalPer100: draft.kcalPerUnit * 100.0,
+      proteinPer100: draft.proteinPerUnit * 100.0,
+      carbsPer100: draft.carbsPerUnit * 100.0,
+      sugarsPer100: draft.sugarsPerUnit * 100.0,
+      fatPer100: draft.fatPerUnit * 100.0,
+      saturatedFatPer100: draft.saturatedFatPerUnit * 100.0,
+      fibersPer100: draft.fibersPerUnit * 100.0,
+      saltPer100: draft.saltPerUnit * 100.0,
+    );
   }
 
   Widget _buildIngredientRow(int index) {
@@ -910,8 +909,16 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Column(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('ingredient_detail_tap_$index'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: _isSaving
+                        ? null
+                        : () => _showDraftNutritionDialog(draft),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
@@ -938,12 +945,12 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                                   ? null
                                   : () => _showIngredientChangedDialog(index),
                               customBorder: const CircleBorder(),
-                              child: const Padding(
+                              child: Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 2),
                                 child: Icon(
                                   Icons.error_outline,
                                   size: 15,
-                                  color: AppColors.errorRed,
+                                  color: Theme.of(context).colorScheme.error,
                                   semanticLabel: 'Potravina byla upravena',
                                 ),
                               ),
@@ -1029,6 +1036,8 @@ class _CustomMealScreenState extends State<CustomMealScreen> {
                         ],
                       ),
                     ],
+                  ),
+                ),
                   ),
                 ),
               ),
@@ -1267,12 +1276,8 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
     });
   }
 
-  String _formatPickerKcal(double kcal) {
-    if (kcal == kcal.roundToDouble()) {
-      return kcal.toInt().toString();
-    }
-    return kcal.toStringAsFixed(1).replaceAll('.', ',');
-  }
+  String _formatPickerKcal(double kcal) =>
+      FoodNutritionOverviewCard.formatNumber(kcal, decimals: 1);
 
   Widget _buildPickerFoodRow(
     FoodSearchResult food, {
@@ -1364,6 +1369,25 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
     );
   }
 
+  void _showSelectedFoodNutritionDialog() {
+    final food = _selectedFood;
+    if (food == null) return;
+    FocusScope.of(context).unfocus();
+    showFoodPer100NutritionDialog(
+      context,
+      name: food.name,
+      unit: food.unit,
+      kcalPer100: food.kcalPer100,
+      proteinPer100: food.proteinPer100,
+      carbsPer100: food.carbsPer100,
+      sugarsPer100: food.sugarsPer100,
+      fatPer100: food.fatPer100,
+      saturatedFatPer100: food.saturatedFatPer100,
+      fibersPer100: food.fibersPer100,
+      saltPer100: food.saltPer100,
+    );
+  }
+
   Widget _buildSelectedFoodArea(double viewInsetsBottom) {
     final card = Padding(
       padding: const EdgeInsets.symmetric(
@@ -1372,7 +1396,7 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
       child: _buildPickerFoodRow(
         _selectedFood!,
         selected: true,
-        onTap: () {},
+        onTap: _showSelectedFoodNutritionDialog,
       ),
     );
 
@@ -1554,6 +1578,11 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
               child: AppSearchBar(
                 controller: _queryController,
                 hintText: 'Vyhledat jídlo...',
+                onTap: () {
+                  if (_selectedFood != null) {
+                    setState(() => _selectedFood = null);
+                  }
+                },
                 onChanged: _onQueryChanged,
                 onClear: () {
                   _queryController.clear();
@@ -1668,9 +1697,24 @@ class _IngredientPickerSheetState extends State<_IngredientPickerSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    'Množství (${_selectedFood!.unit}) • $previewKcal kcal',
-                                    style: AppTextStyles.caption,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Množství (${_selectedFood!.unit}) • ',
+                                        style: AppTextStyles.caption,
+                                      ),
+                                      Flexible(
+                                        child: Text(
+                                          '$previewKcal kcal',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTextStyles.caption.copyWith(
+                                            color: AppColors.green,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 4),
                                   AppTextField(

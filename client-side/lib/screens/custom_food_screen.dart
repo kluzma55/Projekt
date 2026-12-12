@@ -85,6 +85,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
   String _unit = 'g';
   CustomFood? _editingFood;
   bool _isSaving = false;
+  final Map<String, String?> _fieldErrors = {};
   String? _errorMessage;
 
   static final List<TextInputFormatter> _decimalFormatters = [
@@ -181,6 +182,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     setState(() {
       _editingFood = null;
       _unit = 'g';
+      _fieldErrors.clear();
       _errorMessage = null;
       _nameController.clear();
       _eanController.clear();
@@ -269,17 +271,133 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     return food;
   }
 
+  String? _validateName(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Vyplňte název potraviny';
+    }
+    return null;
+  }
+
+  String? _validateEan(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) return null;
+    if (!RegExp(r'^(\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(trimmed)) {
+      return 'EAN musí mít 8, 12, 13 nebo 14 číslic';
+    }
+    return null;
+  }
+
+  String? _validateKcal(String? raw) {
+    final trimmed = (raw ?? '').trim();
+    if (trimmed.isEmpty) return 'Povinný údaj';
+    final val = CustomFood.parseNullableNumber(trimmed);
+    if (val == null || val.isNaN || val.isInfinite) {
+      return 'Neplatná hodnota';
+    }
+    if (val < 0) return 'Energie nesmí být záporná';
+    if (val > CustomFood.maxKcalPer100) return 'Max. 10 000 kcal';
+    return null;
+  }
+
+  void _onFieldChanged(String key) {
+    final hasError = _fieldErrors[key] != null ||
+        _errorMessage != null ||
+        (key == 'carbs' && _fieldErrors['sugars'] != null) ||
+        (key == 'fat' && _fieldErrors['satFat'] != null);
+    if (!hasError) return;
+    setState(() {
+      _fieldErrors[key] = null;
+      _errorMessage = null;
+      if (key == 'carbs') _fieldErrors['sugars'] = null;
+      if (key == 'fat') _fieldErrors['satFat'] = null;
+    });
+  }
+
+  bool _validateFormOnSave() {
+    final errors = <String, String?>{
+      'name': _validateName(_nameController.text),
+      'ean': _validateEan(_eanController.text),
+      'kcal': _validateKcal(_kcalController.text),
+      'protein': _validateOptionalNonNegative(
+        _proteinController.text,
+        label: 'Bílkoviny',
+        required: true,
+      ),
+      'carbs': _validateOptionalNonNegative(
+        _carbsController.text,
+        label: 'Sacharidy',
+        required: true,
+      ),
+      'sugars': _validateOptionalNonNegative(
+        _sugarsController.text,
+        label: 'Cukry',
+        parentRaw: _carbsController.text,
+        parentLabel: 'sacharidy',
+      ),
+      'fat': _validateOptionalNonNegative(
+        _fatController.text,
+        label: 'Tuky',
+        required: true,
+      ),
+      'satFat': _validateOptionalNonNegative(
+        _saturatedFatController.text,
+        label: 'Nasycené MK',
+        parentRaw: _fatController.text,
+        parentLabel: 'tuky',
+      ),
+      'fibers': _validateOptionalNonNegative(
+        _fibersController.text,
+        label: 'Vláknina',
+      ),
+      'salt': _validateOptionalNonNegative(
+        _saltController.text,
+        label: 'Sůl',
+      ),
+    };
+    setState(() {
+      _fieldErrors
+        ..clear()
+        ..addAll(errors);
+      _errorMessage = null;
+    });
+    return errors.values.every((e) => e == null);
+  }
+
+  bool _hasFoodChanges(CustomFood next, CustomFood previous) {
+    return next.name != previous.name ||
+        next.ean != previous.ean ||
+        next.unit != previous.unit ||
+        next.kcalPer100 != previous.kcalPer100 ||
+        next.proteinG != previous.proteinG ||
+        next.carbsG != previous.carbsG ||
+        next.sugarsG != previous.sugarsG ||
+        next.fatG != previous.fatG ||
+        next.saturatedFatG != previous.saturatedFatG ||
+        next.fibersG != previous.fibersG ||
+        next.saltG != previous.saltG;
+  }
+
   Future<void> _saveProduct({bool logToDiaryAfterSave = false}) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _errorMessage = null);
-
-    final isFormValid = _formKey.currentState?.validate() ?? false;
-    if (!isFormValid) return;
+    if (!_validateFormOnSave()) return;
 
     setState(() => _isSaving = true);
     try {
       final validatedFood = _buildFoodFromInputs();
-      final wasEditing = _editingFood != null;
+      final existing = _editingFood;
+      final wasEditing = existing != null;
+
+      if (wasEditing && !_hasFoodChanges(validatedFood, existing)) {
+        if (logToDiaryAfterSave && existing.id != null) {
+          await _openFoodDetailForDiary(existing);
+          return;
+        }
+        if (widget.openedFromSaved && Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+        return;
+      }
+
       CustomFood savedFood;
 
       if (!wasEditing) {
@@ -434,7 +552,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     if (parentRaw != null && parentLabel != null) {
       final parentVal = CustomFood.parseNullableNumber(parentRaw) ?? 0.0;
       if (parentVal >= 0 && value > parentVal) {
-        return 'Nesmí být vyšší než $parentLabel';
+        return 'Vyšší než $parentLabel';
       }
     }
     return null;
@@ -481,7 +599,7 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
         },
         trailing: AppHeaderActionPill(
           key: const Key('custom_food_saved_button'),
-          label: 'Uložené',
+          label: 'Vlastní jídla',
           icon: Icons.format_list_bulleted,
           onTap: _openSavedItems,
         ),
@@ -506,18 +624,14 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.next,
             onFieldSubmitted: (_) => _eanFocusNode.requestFocus(),
+            onChanged: (_) => _onFieldChanged('name'),
+            errorText: _fieldErrors['name'],
             hintText: 'Např. Ovesné vločky jemné',
             constraints: const BoxConstraints(minHeight: 46),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 12,
             ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return 'Vyplňte název potraviny';
-              }
-              return null;
-            },
           ),
           const SizedBox(height: 10),
           const Text('EAN (volitelné)', style: AppTextStyles.fieldLabel),
@@ -530,6 +644,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.next,
             onFieldSubmitted: (_) => _kcalFocusNode.requestFocus(),
+            onChanged: (_) => _onFieldChanged('ean'),
+            errorText: _fieldErrors['ean'],
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(14),
@@ -540,14 +656,6 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
               horizontal: 14,
               vertical: 12,
             ),
-            validator: (value) {
-              final trimmed = (value ?? '').trim();
-              if (trimmed.isEmpty) return null;
-              if (!RegExp(r'^(\d{8}|\d{12}|\d{13}|\d{14})$').hasMatch(trimmed)) {
-                return 'EAN musí mít 8, 12, 13 nebo 14 číslic';
-              }
-              return null;
-            },
             suffixIcon: SizedBox(
               height: 44,
               child: Row(
@@ -629,23 +737,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (raw) {
-                    final trimmed = (raw ?? '').trim();
-                    if (trimmed.isEmpty) {
-                      return 'Vyplňte energii';
-                    }
-                    final val = CustomFood.parseNullableNumber(trimmed);
-                    if (val == null || val.isNaN || val.isInfinite) {
-                      return 'Neplatná hodnota';
-                    }
-                    if (val < 0) {
-                      return 'Energie nesmí být záporná';
-                    }
-                    if (val > CustomFood.maxKcalPer100) {
-                      return 'Max. 10 000 kcal';
-                    }
-                    return null;
-                  },
+                  errorText: _fieldErrors['kcal'],
+                  onChanged: (_) => _onFieldChanged('kcal'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -672,11 +765,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) => _validateOptionalNonNegative(
-                    v,
-                    label: 'Bílkoviny',
-                    required: true,
-                  ),
+                  errorText: _fieldErrors['protein'],
+                  onChanged: (_) => _onFieldChanged('protein'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -703,11 +793,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) => _validateOptionalNonNegative(
-                    v,
-                    label: 'Sacharidy',
-                    required: true,
-                  ),
+                  errorText: _fieldErrors['carbs'],
+                  onChanged: (_) => _onFieldChanged('carbs'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -735,12 +822,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) => _validateOptionalNonNegative(
-                    v,
-                    label: 'Cukry',
-                    parentRaw: _carbsController.text,
-                    parentLabel: 'sacharidy',
-                  ),
+                  errorText: _fieldErrors['sugars'],
+                  onChanged: (_) => _onFieldChanged('sugars'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -767,11 +850,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) => _validateOptionalNonNegative(
-                    v,
-                    label: 'Tuky',
-                    required: true,
-                  ),
+                  errorText: _fieldErrors['fat'],
+                  onChanged: (_) => _onFieldChanged('fat'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -799,12 +879,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) => _validateOptionalNonNegative(
-                    v,
-                    label: 'Nasycené MK',
-                    parentRaw: _fatController.text,
-                    parentLabel: 'tuky',
-                  ),
+                  errorText: _fieldErrors['satFat'],
+                  onChanged: (_) => _onFieldChanged('satFat'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -831,8 +907,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) =>
-                      _validateOptionalNonNegative(v, label: 'Vláknina'),
+                  errorText: _fieldErrors['fibers'],
+                  onChanged: (_) => _onFieldChanged('fibers'),
                 ),
                 const Divider(color: AppColors.border, height: 10),
                 AppLabeledInputRow(
@@ -860,8 +936,8 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     vertical: 6,
                   ),
                   inputFormatters: _decimalFormatters,
-                  validator: (v) =>
-                      _validateOptionalNonNegative(v, label: 'Sůl'),
+                  errorText: _fieldErrors['salt'],
+                  onChanged: (_) => _onFieldChanged('salt'),
                 ),
               ],
             ),

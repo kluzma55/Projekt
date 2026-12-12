@@ -113,7 +113,7 @@ class _DrinkIntakeBottomSheetState extends State<DrinkIntakeBottomSheet> {
         _customFocusNode.hasFocus || _customController.text.trim().isNotEmpty;
 
     return AppBottomSheet(
-      title: 'Přidat tekutiny',
+      title: 'Přidat nebo ubrat vodu',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,6 +168,7 @@ class _DrinkIntakeBottomSheetState extends State<DrinkIntakeBottomSheet> {
             },
             hintText: '350',
             suffixText: 'ml',
+            textAlign: TextAlign.left,
             numericUnitStyle: true,
             errorText: _errorText,
             fillColor: isCustomActive ? AppColors.softBlue : AppColors.white,

@@ -538,6 +538,12 @@ class _EnergyDatabase extends UserDatabase {
   bool failure = false;
 
   @override
+  Future<List<DiaryEntry>> getDiaryEntriesInRange(
+    String startDate,
+    String endDate,
+  ) async => const [];
+
+  @override
   Future<({List<BodyMeasurement> measurements, UserProfile? profile})>
   getWeightHistory() async =>
       (measurements: <BodyMeasurement>[], profile: null);

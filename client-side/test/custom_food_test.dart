@@ -384,7 +384,14 @@ void main() {
       expect(all.first.unit, 'ml');
       expect(all.first.proteinG, 0.0);
 
-      // Open SavedCustomItemsScreen via Uložené header pill.
+      // Open SavedCustomItemsScreen via Vlastní jídla header pill.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('custom_food_saved_button')),
+          matching: find.text('Vlastní jídla'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const Key('custom_food_saved_button')));
       await _pumpDb(tester);
 
@@ -468,7 +475,7 @@ void main() {
       await tester.tap(find.byKey(const Key('custom_food_save_button')));
       await tester.pump();
 
-      expect(find.text('Nesmí být vyšší než sacharidy'), findsOneWidget);
+      expect(find.text('Vyšší než sacharidy'), findsOneWidget);
       final all = await tester.runAsync(
         () => UserDatabase.instance.getAllCustomFoods(),
       );
@@ -592,6 +599,178 @@ void main() {
           await tester.runAsync(() => UserDatabase.instance.getAllCustomFoods());
       expect(afterFix!.length, 1);
       expect(afterFix.first.kcalPer100, 10000);
+    });
+
+    testWidgets(
+        'energie zobrazuje Povinný údaj, chyby v polích i součet živin okamžitě zmizí po úpravě (i při úpravě potraviny) a používají jednotnou barvu chyby',
+        (tester) async {
+      _configurePhoneViewport(tester);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: CustomFoodScreen(userDatabase: UserDatabase.instance),
+        ),
+      );
+      await _pumpDb(tester);
+
+      // Submit completely empty -> Název error + Povinný údaj for Energie, Bílkoviny, Sacharidy, Tuky.
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await tester.pump();
+      expect(find.text('Vyplňte název potraviny'), findsOneWidget);
+      expect(find.text('Vyplňte energii'), findsNothing);
+      expect(find.text('Povinný údaj'), findsNWidgets(4));
+
+      // Typing into Název immediately clears its error; typing into Energie clears one Povinný údaj.
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Tvaroh',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název potraviny'), findsNothing);
+      // Clearing Název back to empty keeps the warning hidden until next Save.
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        '',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název potraviny'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Tvaroh',
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '70',
+      );
+      await tester.pump();
+      expect(find.text('Povinný údaj'), findsNWidgets(3));
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_protein_field')),
+        '105',
+      );
+      await tester.pump();
+      expect(find.text('Povinný údaj'), findsNWidgets(2));
+      expect(find.text('Max. 100 g'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_protein_field')),
+        '40',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_carbs_field')),
+        '40',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_fat_field')),
+        '25',
+      );
+      await tester.pump();
+      expect(find.text('Povinný údaj'), findsNothing);
+
+      // Verify "Vyšší než tuky" wording and sticky-hide on edit.
+      await tester.enterText(
+        find.byKey(const Key('custom_food_sat_fat_field')),
+        '30',
+      );
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await tester.pump();
+      expect(find.text('Vyšší než tuky'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('custom_food_sat_fat_field')),
+        '28',
+      );
+      await tester.pump();
+      expect(find.text('Vyšší než tuky'), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('custom_food_sat_fat_field')),
+        '',
+      );
+      await tester.pump();
+
+      // Sum > 100 g error uses Theme.of(context).colorScheme.error and clears immediately when editing a nutrient.
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await _pumpDb(tester);
+      const sumErrorText =
+          'Součet živin (bílkoviny, sacharidy, tuky, vláknina, sůl) nesmí být vyšší než 100 g.';
+      expect(find.text(sumErrorText), findsOneWidget);
+      final sumWidget = tester.widget<Text>(find.text(sumErrorText));
+      expect(
+        sumWidget.style?.color,
+        Theme.of(tester.element(find.text(sumErrorText))).colorScheme.error,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_fat_field')),
+        '5',
+      );
+      await tester.pump();
+      expect(find.text(sumErrorText), findsNothing);
+
+      // Same behavior on editing an existing food.
+      final existing = CustomFood(
+        id: 1,
+        name: 'Jogurt',
+        kcalPer100: 60,
+        proteinG: 4,
+        carbsG: 5,
+        fatG: 3,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('edit_custom_food_validation'),
+          theme: AppTheme.light(),
+          home: CustomFoodScreen(
+            editingFood: existing,
+            userDatabase: UserDatabase.instance,
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        '',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '',
+      );
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await tester.pump();
+      expect(find.text('Vyplňte název potraviny'), findsOneWidget);
+      expect(find.text('Povinný údaj'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Jogurt bílý',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '65',
+      );
+      await tester.pump();
+      expect(find.text('Vyplňte název potraviny'), findsNothing);
+      expect(find.text('Povinný údaj'), findsNothing);
+
+      // Unchanged existing food save produces no notification.
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('edit_custom_food_noop_save'),
+          theme: AppTheme.light(),
+          home: CustomFoodScreen(
+            editingFood: existing,
+            userDatabase: UserDatabase.instance,
+          ),
+        ),
+      );
+      await _pumpDb(tester);
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Potravina „Jogurt“ byla upravena.'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
     });
   });
 }

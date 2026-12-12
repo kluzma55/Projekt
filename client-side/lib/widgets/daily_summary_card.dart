@@ -67,10 +67,13 @@ class DailySummaryCard extends StatefulWidget {
 }
 
 class _DailySummaryCardState extends State<DailySummaryCard> {
+  static final Map<(int, int), (double, double)> _cachedPageHeights = {};
+
   PageController? _ownedController;
   double? _ownedViewportFraction;
   final List<double> _cardPageHeights = [264.0, 264.0];
   final List<bool> _measuredPages = [false, false];
+  (int, int)? _activeLayoutKey;
 
   PageController _resolveController(double targetFraction, int safePage) {
     if (widget.pageController != null) {
@@ -141,14 +144,26 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
       setState(() {
         _measuredPages[pageIndex] = true;
         _cardPageHeights[pageIndex] = height;
+        if (_measuredPages[0] && _measuredPages[1] && _activeLayoutKey != null) {
+          _cachedPageHeights[_activeLayoutKey!] = (
+            _cardPageHeights[0],
+            _cardPageHeights[1],
+          );
+        }
       });
+    } else if (_measuredPages[0] &&
+        _measuredPages[1] &&
+        _activeLayoutKey != null) {
+      _cachedPageHeights[_activeLayoutKey!] = (
+        _cardPageHeights[0],
+        _cardPageHeights[1],
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final safePage = widget.currentPage.clamp(0, 1);
-    final sharedCardHeight = math.max(_cardPageHeights[0], _cardPageHeights[1]);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -159,6 +174,27 @@ class _DailySummaryCardState extends State<DailySummaryCard> {
         final gap = widget.cardGap;
         final canPeek = availableWidth > inset * 2 + gap * 2;
         final cardWidth = math.max(1.0, availableWidth - inset * 2);
+        final layoutKey = (
+          (cardWidth * 10).round(),
+          MediaQuery.textScalerOf(context).scale(100).round(),
+        );
+        if (_activeLayoutKey != layoutKey) {
+          _activeLayoutKey = layoutKey;
+          final cached = _cachedPageHeights[layoutKey];
+          if (cached != null) {
+            _cardPageHeights[0] = cached.$1;
+            _cardPageHeights[1] = cached.$2;
+            _measuredPages[0] = true;
+            _measuredPages[1] = true;
+          } else {
+            _measuredPages[0] = false;
+            _measuredPages[1] = false;
+          }
+        }
+        final sharedCardHeight = math.max(
+          _cardPageHeights[0],
+          _cardPageHeights[1],
+        );
         final itemWidth = canPeek ? cardWidth + gap : availableWidth;
         final targetFraction = canPeek
             ? (itemWidth / availableWidth).clamp(0.5, 1.0)

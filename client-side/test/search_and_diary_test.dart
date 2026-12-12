@@ -1059,6 +1059,76 @@ void main() {
       expect(secondInjectedDb.markedUsedIds, [950]);
       expect((await FoodDatabase.instance.getFoodById(950))?.isUsed, isFalse);
     });
+
+    test(
+      'vyhledávání ignoruje diakritiku, interpunkci a velikost písmen a řadí shody od začátku slova jako první',
+      () async {
+        final foodSearch = FoodSearchService();
+        await FoodDatabase.instance.insertFood(Food(
+          id: 960,
+          name: 'Polotučné mléko',
+          kcalPer100: 47,
+          proteinG: 3.3,
+          carbsG: 4.8,
+          sugarsG: 4.8,
+          fatG: 1.5,
+          saturatedFatG: 1.0,
+          fibersG: 0,
+          saltG: 0.1,
+        ));
+        await FoodDatabase.instance.insertFood(Food(
+          id: 961,
+          name: 'Mléko 1.5%',
+          kcalPer100: 46,
+          proteinG: 3.3,
+          carbsG: 4.8,
+          sugarsG: 4.8,
+          fatG: 1.5,
+          saturatedFatG: 1.0,
+          fibersG: 0,
+          saltG: 0.1,
+        ));
+        await FoodDatabase.instance.insertFood(Food(
+          id: 962,
+          name: 'Řetkvička červená',
+          kcalPer100: 16,
+          proteinG: 0.7,
+          carbsG: 3.4,
+          sugarsG: 1.9,
+          fatG: 0.1,
+          saturatedFatG: 0,
+          fibersG: 1.6,
+          saltG: 0.05,
+        ));
+        await UserDatabase.instance.insertCustomFood(
+          CustomFood(
+            name: 'Káva s mlékem',
+            kcalPer100: 30,
+            proteinG: 1.5,
+            carbsG: 2.5,
+            fatG: 1.0,
+          ),
+        );
+
+        // Diacritics + case + punctuation insensitivity
+        final mleko = await foodSearch.searchByName('Mleko');
+        expect(mleko.map((r) => r.name), contains('Mléko 1.5%'));
+
+        final commaPercent = await foodSearch.searchByName('1,5%');
+        expect(commaPercent.map((r) => r.name), contains('Mléko 1.5%'));
+
+        final retkvicka = await foodSearch.searchByName('RETKVICKA!');
+        expect(retkvicka.map((r) => r.name), ['Řetkvička červená']);
+
+        // Prefix-first ordering for "ml": Mléko 1.5% comes before word/mid matches
+        final mlResults = await foodSearch.searchByName('ml');
+        expect(mlResults.first.name, 'Mléko 1.5%');
+        expect(
+          mlResults.map((r) => r.name).toList(),
+          ['Mléko 1.5%', 'Káva s mlékem', 'Polotučné mléko'],
+        );
+      },
+    );
   });
 }
 
