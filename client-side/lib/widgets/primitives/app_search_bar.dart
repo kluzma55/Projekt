@@ -14,6 +14,7 @@ class AppSearchBar extends StatefulWidget {
   final String hintText;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onTap;
   final VoidCallback? onClear;
   final bool showClearButton;
   final Widget? trailing;
@@ -32,6 +33,7 @@ class AppSearchBar extends StatefulWidget {
     required this.hintText,
     this.onChanged,
     this.onSubmitted,
+    this.onTap,
     this.onClear,
     this.showClearButton = true,
     this.trailing,
@@ -130,7 +132,10 @@ class _AppSearchBarState extends State<AppSearchBar> {
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: widget.enabled
-                          ? () => _effectiveFocusNode.requestFocus()
+                          ? () {
+                              _effectiveFocusNode.requestFocus();
+                              widget.onTap?.call();
+                            }
                           : null,
                       child: Padding(
                         padding: const EdgeInsets.only(left: 14, right: 8),
@@ -147,6 +152,7 @@ class _AppSearchBarState extends State<AppSearchBar> {
                         focusNode: _effectiveFocusNode,
                         enabled: widget.enabled,
                         keyboardType: widget.keyboardType,
+                        onTap: widget.onTap,
                         onChanged: widget.onChanged,
                         onSubmitted: widget.onSubmitted,
                         onTapOutside: (_) =>
@@ -198,6 +204,65 @@ class _AppSearchBarState extends State<AppSearchBar> {
             ] else
               const SizedBox(width: 10),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable EAN barcode scanner action matching the `Hledat jídlo` search bar.
+class AppEanScanButton extends StatelessWidget {
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final double iconSize;
+  final double maxWidth;
+
+  const AppEanScanButton({
+    super.key,
+    required this.onTap,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    this.borderRadius = AppRadii.pill,
+    this.iconSize = 20.0,
+    this.maxWidth = 108.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.horizontal(
+        right: Radius.circular(borderRadius),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Padding(
+          padding: padding,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.qr_code_scanner,
+                size: iconSize,
+                color: AppColors.darkGreen,
+              ),
+              const SizedBox(height: 2),
+              const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Skenovat EAN',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10,
+                    height: 1.05,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.darkGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

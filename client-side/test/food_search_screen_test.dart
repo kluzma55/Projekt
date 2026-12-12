@@ -157,7 +157,11 @@ void main() {
       await tester.enterText(find.byType(TextField), '175');
       await tester.pumpAndSettle();
 
-      // 5. Back button on Detail goes directly back to TodayScreen
+      // 5. Back button on Detail goes one page back to FoodSearchScreen,
+      // and tapping back there returns to TodayScreen.
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      expect(find.text('Hledat jídlo'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.chevron_left));
       await tester.pumpAndSettle();
       expect(find.text('Zapsat jídlo'), findsOneWidget);
@@ -215,10 +219,12 @@ void main() {
       );
       expect(find.text('Potravina 19'), findsOneWidget);
 
-      // Tap it -> Detail -> Zapsat do deníku -> returns to TodayScreen
+      // Tap it -> Detail -> enter amount -> Zapsat do deníku -> returns to TodayScreen
       await tester.tap(find.text('Potravina 19'));
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextField), '100');
+      await tester.pump();
       await tester.tap(find.text('Zapsat do deníku'));
       await tester.pumpAndSettle();
 

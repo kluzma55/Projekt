@@ -62,16 +62,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
   }
 
+  static String? _normalizeGender(String? gender) =>
+      switch (gender?.toLowerCase()) {
+        'f' || 'žena' => 'F',
+        'm' || 'muž' => 'M',
+        _ => null,
+      };
+
   void _loadFields(UserProfile? profile) {
     _profile = profile;
     _name.text = profile?.name ?? '';
     final age = profile?.age ?? 0;
     _age.text = age > 0 ? age.toString() : '';
-    _gender = switch (profile?.gender.toLowerCase()) {
-      'f' || 'žena' => 'F',
-      'm' || 'muž' => 'M',
-      _ => null,
-    };
+    _gender = _normalizeGender(profile?.gender);
   }
 
   Future<void> _loadProfile() async {
@@ -101,10 +104,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     if (_saving || !_validatePersonalDetails()) return;
     FocusScope.of(context).unfocus();
     final changes = _personalChanges();
-    if (_profile == null) {
+    final existing = _profile;
+    if (existing == null) {
       await _editGoals(personalChanges: changes);
       return;
     }
+    final hasChanges =
+        changes['name'] != existing.name ||
+        changes['age'] != existing.age ||
+        changes['gender'] != _normalizeGender(existing.gender);
+    if (!hasChanges) return;
     final saved = await _saveProfile(
       (current) => UserProfile.fromMap({...current!.toMap(), ...changes}),
     );
@@ -232,7 +241,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       ..showSnackBar(
         SnackBar(
           content: Text('$featureName – funkce bude doplněna později.'),
-          duration: const Duration(seconds: 2),
+          duration: const Duration(milliseconds: 2500),
         ),
       );
   }
@@ -318,7 +327,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     foregroundColor: AppColors.green,
                     textStyle: AppTextStyles.actionButtonLabel,
                   ),
-                  icon: const Icon(CupertinoIcons.pencil, size: 18),
+                  icon: const Icon(Icons.edit_outlined, size: 19),
                   label: const Text('Upravit'),
                 ),
               ],
@@ -601,16 +610,19 @@ Widget _buildGuestAccountCard() {
                           'Bílkoviny',
                           _quantity(profile?.dailyProteinGoal, 'g'),
                           compact: true,
+                          labelColor: AppColors.macroProteinOver,
                         ),
                         _metric(
                           'Sacharidy',
                           _quantity(profile?.dailyCarbsGoal, 'g'),
                           compact: true,
+                          labelColor: AppColors.macroCarbsOver,
                         ),
                         _metric(
                           'Tuky',
                           _quantity(profile?.dailyFatGoal, 'g'),
                           compact: true,
+                          labelColor: AppColors.macroFatOver,
                         ),
                       ],
                     ),
@@ -624,7 +636,7 @@ Widget _buildGuestAccountCard() {
     );
   }
 
-Widget _buildManagementCard() {
+  Widget _buildManagementCard() {
     return AppCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
@@ -722,11 +734,24 @@ Widget _buildManagementCard() {
     );
   }
 
-  Widget _metric(String label, String value, {bool compact = false}) {
+  Widget _metric(
+    String label,
+    String value, {
+    bool compact = false,
+    Color? labelColor,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: AppTextStyles.caption),
+        Text(
+          label,
+          style: labelColor != null
+              ? AppTextStyles.caption.copyWith(
+                  color: labelColor,
+                  fontWeight: FontWeight.w600,
+                )
+              : AppTextStyles.caption,
+        ),
         const SizedBox(height: AppSpacing.smallGap),
         Text(
           value,

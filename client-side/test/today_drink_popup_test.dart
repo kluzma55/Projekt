@@ -5,11 +5,14 @@ import 'package:calculate/database/user_database.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
 import 'package:calculate/models/tables/activity.dart';
 import 'package:calculate/models/tables/activity_log.dart';
+import 'package:calculate/models/tables/custom_food.dart';
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/tables/user_profile.dart';
+import 'package:calculate/screens/custom_items_screen.dart';
 import 'package:calculate/screens/today_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:calculate/services/food_search_service.dart';
+import 'package:calculate/widgets/action_row_button.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/daily_progress_rings.dart';
 import 'package:calculate/widgets/daily_summary_card.dart';
@@ -23,6 +26,7 @@ class _FakeUserDatabase implements UserDatabase {
     Activity(id: 1, name: 'Běh', kcalPerHourPerKg: 10.0, hasDistance: true),
   ];
   final List<ActivityLog> activityLogs = [];
+  final List<CustomFood> customFoods = [];
 
   @override
   Future<double> adjustPureWater({
@@ -73,6 +77,14 @@ class _FakeUserDatabase implements UserDatabase {
   }
 
   @override
+  Future<int> insertCustomFood(CustomFood food) async {
+    food.validate();
+    final id = customFoods.length + 1;
+    customFoods.add(food.copyWith(id: id));
+    return id;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -95,6 +107,9 @@ class _FakeFoodSearchService extends FoodSearchService {
 class _FakeDiaryEntryService extends DiaryEntryService {
   final _FakeUserDatabase fakeDb;
   _FakeDiaryEntryService(this.fakeDb);
+
+  @override
+  UserDatabase get userDatabase => fakeDb;
 
   @override
   Future<DiaryEntryValidationResult> saveEntry({
@@ -169,7 +184,7 @@ void main() {
     await tester.pumpAndSettle();
     await openDrinkPopup(tester);
 
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(find.text('Rychlý výběr'), findsNothing);
     expect(find.text('Vlastní množství'), findsNothing);
     expect(find.text('Čistá voda'), findsNothing);
@@ -186,9 +201,11 @@ void main() {
     expect(size500, size100);
 
     final textField = tester.widget<TextField>(customTextFieldFinder());
+    expect(textField.textAlign, TextAlign.left);
     expect(textField.decoration?.hintText, '350');
     expect(textField.decoration?.hintStyle?.fontSize, 16);
     expect(textField.decoration?.hintStyle?.color, AppColors.hint);
+    expect(textField.decoration?.hintStyle?.fontStyle, FontStyle.italic);
     expect(textField.style?.fontSize, 16);
     final mlSuffix = tester.widget<Text>(
       find.descendant(
@@ -197,7 +214,7 @@ void main() {
       ),
     );
     expect(mlSuffix.style?.color, AppColors.darkGreen);
-    expect(mlSuffix.style?.fontSize, 16);
+    expect(mlSuffix.style?.fontSize, 14.0);
     expect(mlSuffix.style?.fontWeight, FontWeight.w500);
 
     expect(find.byKey(const ValueKey('water_add_button')), findsOneWidget);
@@ -219,7 +236,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Popup remains open; fluid not added yet.
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     final btn250 = tester.widget<OutlinedButton>(presetButtonFinder(250));
@@ -241,7 +258,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Přidat tekutiny'), findsNothing);
+    expect(find.text('Přidat nebo ubrat vodu'), findsNothing);
     expect(fakeDb.pureWaterByDate[testDateKey], 500.0);
     expect(
       find.byWidgetPredicate(
@@ -332,7 +349,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Vyberte nebo zadejte množství v ml'), findsOneWidget);
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     // Non-digit characters are stripped by digitsOnly formatter.
@@ -353,7 +370,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Vyberte nebo zadejte množství v ml'), findsOneWidget);
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     await tester.enterText(customFieldFinder, '05455');
@@ -376,7 +393,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Přidat tekutiny'), findsNothing);
+    expect(find.text('Přidat nebo ubrat vodu'), findsNothing);
     expect(fakeDb.pureWaterByDate[testDateKey], 350.0);
   });
 
@@ -459,7 +476,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
     expect(find.text('Maximální množství je 20000 ml'), findsOneWidget);
-    expect(find.text('Přidat tekutiny'), findsOneWidget);
+    expect(find.text('Přidat nebo ubrat vodu'), findsOneWidget);
     expect(fakeDb.pureWaterByDate[testDateKey], isNull);
 
     await tester.enterText(customFieldFinder, '20001');
@@ -474,7 +491,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('water_add_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Přidat tekutiny'), findsNothing);
+    expect(find.text('Přidat nebo ubrat vodu'), findsNothing);
     expect(fakeDb.pureWaterByDate[testDateKey], 20000.0);
     expect(
       find.byWidgetPredicate(
@@ -795,6 +812,14 @@ void main() {
     final basalValueRect = tester.getRect(find.text('0 kcal').at(0));
     expect(basalValueRect.center.dx, closeTo(basalDotRect.center.dx, 1.0));
 
+    // Info icon sits right next to the "Bazální metabolismus" label, not pushed
+    // to the far right edge of the column.
+    final basalTextRect = tester.getRect(find.text('Bazální metabolismus'));
+    final basalInfoRect = tester.getRect(
+      find.byKey(const ValueKey('basal_metabolism_info_button')),
+    );
+    expect(basalInfoRect.left - basalTextRect.right, inInclusiveRange(0.0, 6.0));
+
     final actDotRect = tester.getRect(
       find
           .ancestor(
@@ -834,7 +859,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isTrue);
 
-    await tester.tap(find.text('Přidat tekutiny'));
+    await tester.tap(find.text('Přidat nebo ubrat vodu'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(customTextFieldFinder()).focusNode?.hasFocus, isFalse);
   });
@@ -877,10 +902,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jablko').last);
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
     await tester.tap(find.text('Zapsat do deníku'));
     await tester.pumpAndSettle();
 
     expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(milliseconds: 2500),
+    );
 
     // 2. Catalog activity flow
     await tester.tap(find.text('Zapsat aktivitu'));
@@ -1397,5 +1428,87 @@ void main() {
       expect(intakeAlphas, hasLength(3));
       expect(expAlphas, intakeAlphas);
     });
+  });
+
+  testWidgets(
+      'TodayScreen displays Vytvořit jídlo button in dusty rose AppActionRowButton style and routes to Potravina page',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+    final fakeDiary = _FakeDiaryEntryService(fakeDb);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayScreen(
+          userDatabase: fakeDb,
+          selectedDate: testDate,
+          diaryEntryService: fakeDiary,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final actionButtons = find.byType(AppActionRowButton);
+    expect(actionButtons, findsNWidgets(4));
+
+    final customFoodBtnFinder = find.ancestor(
+      of: find.text('Vytvořit vlastní jídlo'),
+      matching: find.byType(AppActionRowButton),
+    );
+    final customFoodBtn = tester.widget<AppActionRowButton>(customFoodBtnFinder);
+    expect(customFoodBtn.icon, Icons.soup_kitchen);
+    expect(customFoodBtn.iconBgColor, AppColors.customFoodSoftRose);
+    expect(customFoodBtn.accentColor, AppColors.macroProtein);
+    expect(customFoodBtn.trailingIcon, Icons.add);
+
+    // Same vertical height as other action row buttons on Dnes.
+    final drinkSize = tester.getSize(actionButtons.at(0));
+    final customFoodSize = tester.getSize(customFoodBtnFinder);
+    expect(customFoodSize, drinkSize);
+
+    // Tapping Vytvořit vlastní jídlo opens CustomItemsScreen on the Potravina tab and logs back to Dnes.
+    await tester.tap(customFoodBtnFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CustomItemsScreen), findsOneWidget);
+    expect(find.text('Vlastní potravina'), findsOneWidget);
+    expect(find.byKey(const Key('custom_food_name_field')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      'Tvarohová pěna',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_kcal_field')),
+      '140',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_protein_field')),
+      '15',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_carbs_field')),
+      '8',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_fat_field')),
+      '4',
+    );
+    await tester.tap(find.byKey(const Key('custom_food_save_and_log_button')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TodayScreen), findsOneWidget);
+    expect(fakeDb.customFoods.length, 1);
+    expect(fakeDb.diaryEntries.length, 1);
+    expect(fakeDb.diaryEntries.first.foodName, 'Tvarohová pěna');
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+      const Duration(milliseconds: 2500),
+    );
   });
 }

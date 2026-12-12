@@ -55,7 +55,10 @@ class _PreviewDiaryState extends State<PreviewDiary> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Aktivity se nepodařilo načíst.')),
+        const SnackBar(
+          content: Text('Aktivity se nepodařilo načíst.'),
+          duration: Duration(milliseconds: 2500),
+        ),
       );
       debugPrint('Chyba načítání aktivit: $e');
     }

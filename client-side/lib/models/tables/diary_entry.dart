@@ -133,9 +133,11 @@ class DiaryEntry {
     final safeAmount = amount > 0 ? amount : 100.0;
     final factor = 100.0 / safeAmount;
     return FoodSearchResult(
-      id: customFoodId ?? foodId,
+      id: customFoodId ?? mealId ?? foodId,
       name: foodName,
-      source: customFoodId != null ? FoodSource.custom : FoodSource.catalog,
+      source: customFoodId != null
+          ? FoodSource.custom
+          : (mealId != null ? FoodSource.meal : FoodSource.catalog),
       kcalPer100: kcal * factor,
       proteinPer100: proteinG * factor,
       carbsPer100: carbsG * factor,

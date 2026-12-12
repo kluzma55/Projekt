@@ -353,7 +353,7 @@ await userDb.insertBodyMeasurement(
       await legacyDb.close();
 
       final userDb = UserDatabase.instance;
-      expect(await (await userDb.database).getVersion(), 7);
+      expect(await (await userDb.database).getVersion(), 8);
       final profile = await userDb.getUserProfile();
       expect(profile?.toMap(), {
         ...legacyProfile,
@@ -387,8 +387,77 @@ await userDb.insertBodyMeasurement(
       // A development database can already have the column while marked as v5.
       await (await userDb.database).setVersion(5);
       await userDb.close();
-      expect(await (await userDb.database).getVersion(), 7);
+      expect(await (await userDb.database).getVersion(), 8);
       expect((await userDb.getUserProfile())?.toMap(), expected);
     });
   }
+
+  test('Migrace app.db z verze 7 doplní nutriční sloupce receptů a přepočítá hodnoty na 100 g',
+      () async {
+    final dbPath = p.join(await getDatabasesPath(), 'app.db');
+    final legacyDb = await openDatabase(
+      dbPath,
+      version: 7,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE CustomMeal (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            total_portions INTEGER NOT NULL DEFAULT 1
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE CustomMealIngredient (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            meal_id INTEGER NOT NULL,
+            food_id INTEGER,
+            custom_food_id INTEGER,
+            food_name TEXT NOT NULL,
+            amount_grams REAL NOT NULL,
+            kcal REAL NOT NULL,
+            protein_g REAL NOT NULL,
+            carbs_g REAL NOT NULL,
+            fat_g REAL NOT NULL
+          )
+        ''');
+        final mealId = await db.insert('CustomMeal', {
+          'name': 'Domácí kaše',
+          'total_portions': 1,
+        });
+        await db.insert('CustomMealIngredient', {
+          'meal_id': mealId,
+          'food_id': 1,
+          'food_name': 'Ovesné vločky',
+          'amount_grams': 100.0,
+          'kcal': 370.0,
+          'protein_g': 13.0,
+          'carbs_g': 60.0,
+          'fat_g': 7.0,
+        });
+        await db.insert('CustomMealIngredient', {
+          'meal_id': mealId,
+          'food_id': 2,
+          'food_name': 'Mléko',
+          'amount_grams': 100.0,
+          'kcal': 50.0,
+          'protein_g': 3.0,
+          'carbs_g': 5.0,
+          'fat_g': 1.5,
+        });
+      },
+    );
+    await legacyDb.close();
+
+    final userDb = UserDatabase.instance;
+    expect(await (await userDb.database).getVersion(), 8);
+
+    final meals = await userDb.getAllCustomMeals();
+    expect(meals.length, 1);
+    expect(meals.first.unit, 'g');
+    expect(meals.first.totalWeight, 200.0);
+    expect(meals.first.kcalPer100, closeTo(210.0, 0.01));
+    expect(meals.first.proteinG, closeTo(8.0, 0.01));
+    expect(meals.first.carbsG, closeTo(32.5, 0.01));
+    expect(meals.first.fatG, closeTo(4.25, 0.01));
+  });
 }

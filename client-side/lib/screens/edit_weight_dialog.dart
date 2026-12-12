@@ -82,13 +82,19 @@ class _EditWeightDialogState extends State<EditWeightDialog> {
       setState(() => _error = 'Datum měření nesmí být v budoucnosti.');
       return;
     }
+    final previous = widget.measurement;
+    final date = DiaryDateUtils.formatDateKey(_date);
+    final weightKg = _parse(_weight.text.trim())!;
+    if (previous != null &&
+        date == previous.date &&
+        weightKg == previous.weightKg) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() {
       _error = null;
       _saving = true;
     });
-    final previous = widget.measurement;
-    final date = DiaryDateUtils.formatDateKey(_date);
-    final weightKg = _parse(_weight.text.trim())!;
     final measurement =
         previous?.copyWith(date: date, weightKg: weightKg) ??
         BodyMeasurement(date: date, weightKg: weightKg);
@@ -192,7 +198,9 @@ class _EditWeightDialogState extends State<EditWeightDialog> {
                   padding: const EdgeInsets.only(top: AppSpacing.smallGap),
                   child: Text(
                     error,
-                    style: const TextStyle(color: AppColors.errorRed),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
               const SizedBox(height: AppSpacing.itemGap),

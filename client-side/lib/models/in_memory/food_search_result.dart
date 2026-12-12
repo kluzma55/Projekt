@@ -5,6 +5,9 @@ enum FoodSource {
 
   /// User's custom food (app.db → CustomFood table)
   custom,
+
+  /// User's custom recipe/meal (app.db → CustomMeal table)
+  meal,
 }
 
 /// Unified food search result.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'database/food_database.dart';
 import 'models/tables/food.dart';
@@ -7,6 +8,9 @@ import 'widgets/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
   await _seedDemoFoodsIfEmpty();
   runApp(const MyApp());
 }

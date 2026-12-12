@@ -7,6 +7,7 @@ import '../models/tables/diary_entry.dart';
 import '../models/tables/user_profile.dart';
 import '../models/tables/activity.dart';
 import '../models/tables/activity_log.dart';
+import '../models/in_memory/daily_summary_snapshot.dart';
 import 'food_database.dart';
 import '../models/tables/body_measurement.dart';
 import '../models/in_memory/macro_statistics.dart' show MacroGrams;
@@ -44,7 +45,7 @@ class UserDatabase {
     return await openDatabase(
       path,
       singleInstance: !_inMemory,
-      version: 7,
+      version: 8,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -178,6 +179,90 @@ class UserDatabase {
         );
       }
     }
+    if (oldVersion < 8) {
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('CustomMeal', 'CustomMealIngredient')",
+      );
+      final tableNames = tables.map((r) => r['name'] as String).toSet();
+
+      if (tableNames.contains('CustomMeal')) {
+        final mealCols = await db.rawQuery('PRAGMA table_info(CustomMeal)');
+        final mealColNames = mealCols.map((c) => c['name'] as String).toSet();
+        final mealColumnsToAdd = <String, String>{
+          'unit': "TEXT NOT NULL DEFAULT 'g'",
+          'total_weight': 'REAL NOT NULL DEFAULT 0',
+          'kcal_per_100': 'REAL NOT NULL DEFAULT 0',
+          'protein_g': 'REAL NOT NULL DEFAULT 0',
+          'carbs_g': 'REAL NOT NULL DEFAULT 0',
+          'sugars_g': 'REAL NOT NULL DEFAULT 0',
+          'fat_g': 'REAL NOT NULL DEFAULT 0',
+          'saturated_fat_g': 'REAL NOT NULL DEFAULT 0',
+          'fibers_g': 'REAL NOT NULL DEFAULT 0',
+          'salt_g': 'REAL NOT NULL DEFAULT 0',
+        };
+        for (final entry in mealColumnsToAdd.entries) {
+          if (!mealColNames.contains(entry.key)) {
+            await db.execute(
+              'ALTER TABLE CustomMeal ADD COLUMN ${entry.key} ${entry.value}',
+            );
+          }
+        }
+        await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_custom_meal_name ON CustomMeal (name)',
+        );
+      }
+
+      if (tableNames.contains('CustomMealIngredient')) {
+        final ingCols =
+            await db.rawQuery('PRAGMA table_info(CustomMealIngredient)');
+        final ingColNames = ingCols.map((c) => c['name'] as String).toSet();
+        final ingColumnsToAdd = <String, String>{
+          'unit': "TEXT NOT NULL DEFAULT 'g'",
+          'sugars_g': 'REAL NOT NULL DEFAULT 0',
+          'saturated_fat_g': 'REAL NOT NULL DEFAULT 0',
+          'fibers_g': 'REAL NOT NULL DEFAULT 0',
+          'salt_g': 'REAL NOT NULL DEFAULT 0',
+        };
+        for (final entry in ingColumnsToAdd.entries) {
+          if (!ingColNames.contains(entry.key)) {
+            await db.execute(
+              'ALTER TABLE CustomMealIngredient ADD COLUMN ${entry.key} ${entry.value}',
+            );
+          }
+        }
+      }
+
+      if (tableNames.contains('CustomMeal') &&
+          tableNames.contains('CustomMealIngredient')) {
+        final mealRows = await db.query('CustomMeal');
+        for (final row in mealRows) {
+          final mealId = row['id'] as int?;
+          if (mealId == null) continue;
+          final ingRows = await db.query(
+            'CustomMealIngredient',
+            where: 'meal_id = ?',
+            whereArgs: [mealId],
+          );
+          if (ingRows.isEmpty) continue;
+          final ingredients =
+              ingRows.map((m) => CustomMealIngredient.fromMap(m)).toList();
+          final meal = CustomMeal.fromMap(row);
+          final recomputed = CustomMeal.fromIngredients(
+            id: meal.id,
+            name: meal.name,
+            totalPortions: meal.totalPortions,
+            unit: meal.unit,
+            ingredients: ingredients,
+          );
+          await db.update(
+            'CustomMeal',
+            recomputed.toMap(),
+            where: 'id = ?',
+            whereArgs: [mealId],
+          );
+        }
+      }
+    }
   }
 // insertion of basic activities into the Activity table (can be modified further)
   Future<void> _seedDefaultActivities(Database db) async {
@@ -239,7 +324,17 @@ await db.execute('''
       CREATE TABLE CustomMeal (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        total_portions INTEGER NOT NULL DEFAULT 1
+        total_portions INTEGER NOT NULL DEFAULT 1,
+        unit TEXT NOT NULL DEFAULT 'g',
+        total_weight REAL NOT NULL DEFAULT 0,
+        kcal_per_100 REAL NOT NULL DEFAULT 0,
+        protein_g REAL NOT NULL DEFAULT 0,
+        carbs_g REAL NOT NULL DEFAULT 0,
+        sugars_g REAL NOT NULL DEFAULT 0,
+        fat_g REAL NOT NULL DEFAULT 0,
+        saturated_fat_g REAL NOT NULL DEFAULT 0,
+        fibers_g REAL NOT NULL DEFAULT 0,
+        salt_g REAL NOT NULL DEFAULT 0
       )
     ''');
 
@@ -251,10 +346,15 @@ await db.execute('''
         custom_food_id INTEGER,
         food_name TEXT NOT NULL,
         amount_grams REAL NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'g',
         kcal REAL NOT NULL,
         protein_g REAL NOT NULL,
         carbs_g REAL NOT NULL,
+        sugars_g REAL NOT NULL DEFAULT 0,
         fat_g REAL NOT NULL,
+        saturated_fat_g REAL NOT NULL DEFAULT 0,
+        fibers_g REAL NOT NULL DEFAULT 0,
+        salt_g REAL NOT NULL DEFAULT 0,
         FOREIGN KEY (meal_id) REFERENCES CustomMeal (id) ON DELETE CASCADE,
         FOREIGN KEY (custom_food_id) REFERENCES CustomFood (id) ON DELETE SET NULL
       )
@@ -284,6 +384,7 @@ await db.execute('''
     ''');
     await db.execute('CREATE INDEX idx_custom_food_name ON CustomFood (name)');
     await db.execute('CREATE INDEX idx_custom_food_ean ON CustomFood (ean)');
+    await db.execute('CREATE INDEX idx_custom_meal_name ON CustomMeal (name)');
     await db.execute('CREATE INDEX idx_diary_date ON DiaryEntry (date)');
   
     await db.execute('''
@@ -407,11 +508,26 @@ Future<int> insertCustomFood(CustomFood food) async {
 
   //CRUD for CustomMeal
 
+  CustomMeal _mealWithComputedNutrition(
+    CustomMeal meal,
+    List<CustomMealIngredient> ingredients,
+  ) {
+    if (ingredients.isEmpty) return meal;
+    return CustomMeal.fromIngredients(
+      id: meal.id,
+      name: meal.name.trim(),
+      totalPortions: meal.totalPortions,
+      unit: meal.unit,
+      ingredients: ingredients,
+    );
+  }
+
   Future<int> insertCustomMeal(
       CustomMeal meal, List<CustomMealIngredient> ingredients) async {
     final db = await database;
+    final normalizedMeal = _mealWithComputedNutrition(meal, ingredients);
     return await db.transaction((txn) async {
-      final mealId = await txn.insert('CustomMeal', meal.toMap());
+      final mealId = await txn.insert('CustomMeal', normalizedMeal.toMap());
       for (final ing in ingredients) {
         final map = ing.toMap();
         map['meal_id'] = mealId;
@@ -427,6 +543,34 @@ Future<int> insertCustomFood(CustomFood food) async {
     return maps.map((m) => CustomMeal.fromMap(m)).toList();
   }
 
+  /// Returns the [CustomMeal] with [id], or null if it does not exist.
+  Future<CustomMeal?> getCustomMealById(int id) async {
+    final db = await database;
+    final maps = await db.query(
+      'CustomMeal',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (maps.isEmpty) return null;
+    return CustomMeal.fromMap(maps.first);
+  }
+
+  Future<List<CustomMeal>> searchCustomMealsByName(String query) async {
+    final db = await database;
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return await getAllCustomMeals();
+    }
+    final maps = await db.query(
+      'CustomMeal',
+      where: 'name LIKE ?',
+      whereArgs: ['%$trimmed%'],
+      orderBy: 'name ASC',
+    );
+    return maps.map((m) => CustomMeal.fromMap(m)).toList();
+  }
+
   Future<List<CustomMealIngredient>> getMealIngredients(int mealId) async {
     final db = await database;
     final maps = await db.query('CustomMealIngredient',
@@ -437,10 +581,11 @@ Future<int> insertCustomFood(CustomFood food) async {
   Future<void> updateCustomMeal(
       CustomMeal meal, List<CustomMealIngredient> ingredients) async {
     final db = await database;
+    final normalizedMeal = _mealWithComputedNutrition(meal, ingredients);
     await db.transaction((txn) async {
       await txn.update(
         'CustomMeal',
-        meal.toMap(),
+        normalizedMeal.toMap(),
         where: 'id = ?',
         whereArgs: [meal.id],
       );
@@ -732,6 +877,21 @@ Future<int> insertCustomFood(CustomFood food) async {
     return maps.map((m) => DiaryEntry.fromMap(m)).toList();
   }
 
+  /// Returns all [DiaryEntry] rows whose date falls within [startDate]..[endDate] inclusive.
+  Future<List<DiaryEntry>> getDiaryEntriesInRange(
+    String startDate,
+    String endDate,
+  ) async {
+    final db = await database;
+    final maps = await db.query(
+      'DiaryEntry',
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [startDate, endDate],
+      orderBy: 'date ASC, id ASC',
+    );
+    return maps.map((m) => DiaryEntry.fromMap(m)).toList();
+  }
+
   Future<int> updateDiaryEntry(DiaryEntry entry) async {
     final entryId = entry.id;
     if (entryId == null) return 0;
@@ -945,6 +1105,7 @@ Future<int> insertCustomFood(CustomFood food) async {
   }
 
   Future<void> close() async {
+    DailySummarySnapshot.clearCacheFor(this);
     final db = _database ?? await _opening;
     if (db != null) {
       await db.close();

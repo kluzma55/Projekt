@@ -1,3 +1,5 @@
+import '../in_memory/food_search_result.dart';
+
 class CustomFoodValidationException implements Exception {
   final String message;
   final String? field;
@@ -9,6 +11,9 @@ class CustomFoodValidationException implements Exception {
 }
 
 class CustomFood {
+  static const double maxKcalPer100 = 10000.0;
+  static const double maxNutrientsPer100G = 100.0;
+
   final int? id;
   final String ean;
   final String name;
@@ -88,6 +93,19 @@ class CustomFood {
           field: entry.key,
         );
       }
+      if (entry.key != 'kcalPer100' && value > maxNutrientsPer100G) {
+        throw CustomFoodValidationException(
+          '${entry.value.label} nesmí být vyšší než 100 g.',
+          field: entry.key,
+        );
+      }
+    }
+
+    if (kcalPer100 > maxKcalPer100) {
+      throw const CustomFoodValidationException(
+        'Energetická hodnota nesmí být vyšší než 10 000 kcal.',
+        field: 'kcalPer100',
+      );
     }
 
     if (sugarsG > carbsG) {
@@ -101,6 +119,16 @@ class CustomFood {
       throw const CustomFoodValidationException(
         'Hodnota „z toho nasycené mastné kyseliny“ nesmí být vyšší než celkové tuky.',
         field: 'saturatedFatG',
+      );
+    }
+
+    // Sugars and saturated fat are subsets of carbs and fat, so only sum the
+    // non-overlapping nutrient totals against the 100 g ceiling.
+    final totalNutrientsG = proteinG + carbsG + fatG + fibersG + saltG;
+    if (totalNutrientsG > maxNutrientsPer100G + 1e-6) {
+      throw const CustomFoodValidationException(
+        'Součet živin (bílkoviny, sacharidy, tuky, vláknina, sůl) nesmí být vyšší než 100 g.',
+        field: 'nutrientsTotal',
       );
     }
   }
@@ -166,6 +194,26 @@ class CustomFood {
       saturatedFatG: saturatedFatG ?? this.saturatedFatG,
       fibersG: fibersG ?? this.fibersG,
       saltG: saltG ?? this.saltG,
+    );
+  }
+
+  /// Converts this custom food to a [FoodSearchResult].
+  FoodSearchResult toFoodSearchResult() {
+    return FoodSearchResult(
+      id: id ?? 0,
+      name: name,
+      source: FoodSource.custom,
+      kcalPer100: kcalPer100,
+      proteinPer100: proteinG,
+      carbsPer100: carbsG,
+      fatPer100: fatG,
+      sugarsPer100: sugarsG,
+      saturatedFatPer100: saturatedFatG,
+      fibersPer100: fibersG,
+      saltPer100: saltG,
+      unit: unit,
+      ean: ean,
+      isActive: true,
     );
   }
 }

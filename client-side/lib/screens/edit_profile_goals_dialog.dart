@@ -25,9 +25,30 @@ enum _GoalField {
   height('Výška', 'cm', '170', 30, 300),
   kcal('Denní příjem', 'kcal', '1950', 1, 20000, fractionDigits: 0),
   expenditure('Denní výdej', 'kcal', '2500', 1, 20000, fractionDigits: 0),
-  protein('Bílkoviny', 'g', '120', 0, 2000),
-  carbs('Sacharidy', 'g', '225', 0, 2000),
-  fat('Tuky', 'g', '65', 0, 2000);
+  protein(
+    'Bílkoviny',
+    'g',
+    '120',
+    0,
+    2000,
+    labelColor: AppColors.macroProteinOver,
+  ),
+  carbs(
+    'Sacharidy',
+    'g',
+    '225',
+    0,
+    2000,
+    labelColor: AppColors.macroCarbsOver,
+  ),
+  fat(
+    'Tuky',
+    'g',
+    '65',
+    0,
+    2000,
+    labelColor: AppColors.macroFatOver,
+  );
 
   const _GoalField(
     this.label,
@@ -36,6 +57,7 @@ enum _GoalField {
     this.min,
     this.max, {
     this.fractionDigits = 2,
+    this.labelColor,
   });
 
   final String label;
@@ -44,6 +66,7 @@ enum _GoalField {
   final int min;
   final int max;
   final int fractionDigits;
+  final Color? labelColor;
 }
 
 class EditProfileGoalsDialog extends StatefulWidget {
@@ -108,11 +131,19 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
     return number != null && number.isFinite && number >= 0 ? number : null;
   }
 
-  double? _value(_GoalField field) => _parse(_controllers[field]!.text);
+  double? _value(_GoalField field) {
+    final text = _controllers[field]!.text.trim();
+    if (text.isEmpty && widget.creatingProfile) {
+      return _parse(field.hint);
+    }
+    return _parse(text);
+  }
 
   String? _validate(_GoalField field, String? input) {
     final text = input?.trim() ?? '';
-    if (text.isEmpty) return field == _GoalField.target ? null : 'Povinný údaj';
+    if (text.isEmpty) {
+      return widget.creatingProfile ? null : 'Povinný údaj';
+    }
     final value = _parse(text);
     if (value == null ||
         !_formatters[field]!.accepts(text) ||
@@ -136,29 +167,42 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
     }
 
     final profile = widget.profile;
+    final updated = UserProfile(
+      id: profile.id,
+      serverUserId: profile.serverUserId,
+      email: profile.email,
+      name: profile.name,
+      age: profile.age,
+      gender: profile.gender,
+      weightKg: _value(_GoalField.weight)!,
+      targetWeightKg: _value(_GoalField.target),
+      heightCm: _value(_GoalField.height)!,
+      dailyKcalGoal: _value(_GoalField.kcal)!,
+      dailyKcalExpenditureGoal: _value(_GoalField.expenditure)!,
+      dailyProteinGoal: _value(_GoalField.protein)!,
+      dailyCarbsGoal: _value(_GoalField.carbs)!,
+      dailyFatGoal: _value(_GoalField.fat)!,
+      dailyWaterGoalMl: profile.dailyWaterGoalMl,
+    );
+    if (!widget.creatingProfile &&
+        updated.weightKg == profile.weightKg &&
+        updated.targetWeightKg == profile.targetWeightKg &&
+        updated.heightCm == profile.heightCm &&
+        updated.dailyKcalGoal == profile.dailyKcalGoal &&
+        updated.dailyKcalExpenditureGoal ==
+            profile.dailyKcalExpenditureGoal &&
+        updated.dailyProteinGoal == profile.dailyProteinGoal &&
+        updated.dailyCarbsGoal == profile.dailyCarbsGoal &&
+        updated.dailyFatGoal == profile.dailyFatGoal) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+
     setState(() {
       _saving = true;
       _saveFailed = false;
     });
-    final saved = await widget.onSave(
-      UserProfile(
-        id: profile.id,
-        serverUserId: profile.serverUserId,
-        email: profile.email,
-        name: profile.name,
-        age: profile.age,
-        gender: profile.gender,
-        weightKg: _value(_GoalField.weight)!,
-        targetWeightKg: _value(_GoalField.target),
-        heightCm: _value(_GoalField.height)!,
-        dailyKcalGoal: _value(_GoalField.kcal)!,
-        dailyKcalExpenditureGoal: _value(_GoalField.expenditure)!,
-        dailyProteinGoal: _value(_GoalField.protein)!,
-        dailyCarbsGoal: _value(_GoalField.carbs)!,
-        dailyFatGoal: _value(_GoalField.fat)!,
-        dailyWaterGoalMl: profile.dailyWaterGoalMl,
-      ),
-    );
+    final saved = await widget.onSave(updated);
     if (!mounted) return;
     if (saved) {
       Navigator.of(context).pop(true);
@@ -299,7 +343,12 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(field.label, style: AppTextStyles.fieldLabel),
+        Text(
+          field.label,
+          style: field.labelColor != null
+              ? AppTextStyles.fieldLabel.copyWith(color: field.labelColor)
+              : AppTextStyles.fieldLabel,
+        ),
         const SizedBox(height: AppSpacing.smallGap),
         AppTextField(
           fieldKey: ValueKey(field.label),
@@ -316,12 +365,16 @@ class _EditProfileGoalsDialogState extends State<EditProfileGoalsDialog> {
           borderRadius: AppRadii.chip,
           focusedErrorBorderColor: Theme.of(context).colorScheme.error,
           suffixText: field.unit,
-          suffixStyle: AppTextStyles.caption,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.smallGap,
-            vertical: AppSpacing.inputVertical,
+          numericUnitStyle: true,
+          contentPadding: const EdgeInsets.fromLTRB(
+            10,
+            AppSpacing.inputVertical,
+            2,
+            AppSpacing.inputVertical,
           ),
-          errorStyle: AppTextStyles.caption.copyWith(color: AppColors.errorRed),
+          errorStyle: AppTextStyles.caption.copyWith(
+            color: Theme.of(context).colorScheme.error,
+          ),
           validator: (value) => _validate(field, value),
         ),
       ],

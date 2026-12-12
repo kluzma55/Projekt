@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../database/food_database.dart';
 import '../database/user_database.dart';
 import '../models/in_memory/daily_summary_snapshot.dart';
 import '../services/diary_entry_service.dart';
@@ -13,14 +14,18 @@ import '../widgets/saved_notification.dart';
 
 class TodayScreen extends StatefulWidget {
   final UserDatabase? userDatabase;
+  final FoodDatabase? foodDatabase;
   final DateTime? selectedDate;
+  final DateTime Function()? currentDateProvider;
   final FoodSearchService? foodSearchService;
   final DiaryEntryService? diaryEntryService;
 
   const TodayScreen({
     super.key,
     this.userDatabase,
+    this.foodDatabase,
     this.selectedDate,
+    this.currentDateProvider,
     this.foodSearchService,
     this.diaryEntryService,
   });
@@ -38,7 +43,9 @@ class _TodayScreenState extends State<TodayScreen> {
 
   UserDatabase get _userDb => widget.userDatabase ?? UserDatabase.instance;
 
-  DateTime get _effectiveDate => widget.selectedDate ?? DateTime.now();
+  DateTime get _today => (widget.currentDateProvider ?? DateTime.now)();
+
+  DateTime get _effectiveDate => widget.selectedDate ?? _today;
 
   String get _dateKey => DiaryActionFlows.formatDateKey(_effectiveDate);
 
@@ -52,7 +59,9 @@ class _TodayScreenState extends State<TodayScreen> {
     try {
       final snapshot = await DailySummarySnapshot.loadForDate(
         userDb: _userDb,
+        foodDb: widget.foodDatabase,
         dateKey: _dateKey,
+        today: _today,
         loadActivityLogs: false,
       );
 
@@ -83,6 +92,26 @@ class _TodayScreenState extends State<TodayScreen> {
       context: context,
       date: _effectiveDate,
       userDatabase: _userDb,
+      foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
+    );
+
+    if (!mounted) return;
+    await _loadDailyData();
+
+    if (savedEntry != null && mounted) {
+      setState(() {
+        _currentCardPage = 0;
+      });
+      showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
+    }
+  }
+
+  Future<void> _onAddCustomFoodPressed() async {
+    final savedEntry = await DiaryActionFlows.addCustomFood(
+      context: context,
+      date: _effectiveDate,
+      userDatabase: widget.userDatabase,
       foodSearchService: widget.foodSearchService,
       diaryEntryService: widget.diaryEntryService,
     );
@@ -160,6 +189,10 @@ class _TodayScreenState extends State<TodayScreen> {
                 DiaryActionFlows.drinkButton(onTap: _onAddDrinkPressed),
                 const SizedBox(height: AppSpacing.itemGap),
                 DiaryActionFlows.foodButton(onTap: _onAddFoodPressed),
+                const SizedBox(height: AppSpacing.itemGap),
+                DiaryActionFlows.customFoodButton(
+                  onTap: _onAddCustomFoodPressed,
+                ),
                 const SizedBox(height: AppSpacing.itemGap),
                 DiaryActionFlows.activityButton(onTap: _onAddActivityPressed),
               ],

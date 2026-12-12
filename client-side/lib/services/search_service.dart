@@ -94,40 +94,199 @@ class SearchSource<T> {
 /// final results = await searchService.search<FoodSearchResult>('jablko', sources);
 /// ```
 class SearchService {
+  static const Map<String, String> _diacriticMap = {
+    'á': 'a',
+    'à': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'ã': 'a',
+    'å': 'a',
+    'č': 'c',
+    'ć': 'c',
+    'ç': 'c',
+    'ď': 'd',
+    'é': 'e',
+    'ě': 'e',
+    'è': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'í': 'i',
+    'ì': 'i',
+    'î': 'i',
+    'ï': 'i',
+    'ĺ': 'l',
+    'ľ': 'l',
+    'ł': 'l',
+    'ň': 'n',
+    'ń': 'n',
+    'ñ': 'n',
+    'ó': 'o',
+    'ò': 'o',
+    'ô': 'o',
+    'ö': 'o',
+    'õ': 'o',
+    'ø': 'o',
+    'ő': 'o',
+    'ř': 'r',
+    'ŕ': 'r',
+    'š': 's',
+    'ś': 's',
+    'ť': 't',
+    'ú': 'u',
+    'ů': 'u',
+    'ù': 'u',
+    'û': 'u',
+    'ü': 'u',
+    'ű': 'u',
+    'ý': 'y',
+    'ÿ': 'y',
+    'ž': 'z',
+    'ź': 'z',
+    'ż': 'z',
+  };
+
+  static final RegExp _punctuationPattern =
+      RegExp(r'[^\p{L}\p{N}\s]+', unicode: true);
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
+
+  /// Normalizes [text] for accent-, punctuation-, and case-insensitive search.
+  static String normalizeText(String text) {
+    final lower = text.toLowerCase();
+    final buffer = StringBuffer();
+    for (final rune in lower.runes) {
+      final char = String.fromCharCode(rune);
+      if (char == 'ß') {
+        buffer.write('ss');
+      } else {
+        buffer.write(_diacriticMap[char] ?? char);
+      }
+    }
+    return buffer
+        .toString()
+        .replaceAll(_punctuationPattern, ' ')
+        .replaceAll(_whitespacePattern, ' ')
+        .trim();
+  }
+
+  /// Returns match priority for [candidates] against [query]:
+  /// `0` = starts with query, `1` = word starts with query,
+  /// `2` = contains query elsewhere, `3` = matches ignoring spaces, `-1` = no match.
+  static int matchRank(Iterable<String> candidates, String query) {
+    final trimmedRaw = query.trim().toLowerCase();
+    if (trimmedRaw.isEmpty) return 0;
+
+    final normalizedQuery = normalizeText(trimmedRaw);
+    if (normalizedQuery.isEmpty) {
+      for (final raw in candidates) {
+        final lower = raw.toLowerCase();
+        if (lower.startsWith(trimmedRaw)) return 0;
+        if (lower.contains(trimmedRaw)) return 2;
+      }
+      return -1;
+    }
+
+    final compactQuery = normalizedQuery.replaceAll(' ', '');
+    int bestRank = -1;
+
+    void updateBest(int rank) {
+      if (bestRank == -1 || rank < bestRank) {
+        bestRank = rank;
+      }
+    }
+
+    for (final raw in candidates) {
+      final normalized = normalizeText(raw);
+      if (normalized.isEmpty) continue;
+
+      if (normalized.startsWith(normalizedQuery)) {
+        return 0;
+      }
+      if (normalized.contains(' $normalizedQuery')) {
+        updateBest(1);
+      } else if (normalized.contains(normalizedQuery)) {
+        updateBest(2);
+      } else if (!normalizedQuery.contains(' ')) {
+        final compact = normalized.replaceAll(' ', '');
+        if (compact.startsWith(compactQuery)) {
+          updateBest(1);
+        } else if (compact.contains(compactQuery)) {
+          updateBest(3);
+        }
+      }
+    }
+
+    return bestRank;
+  }
+
   /// Searches [query] across all given [sources] and returns an aggregated list
   /// of results of type [T].
   ///
   /// - If [query] is an empty string or whitespace, returns all records
   ///   (according to each source's [limit] and the overall [limit]).
-  /// - When [limit] is set, returns at most [limit] items total across all
-  ///   [sources], preserving source order.
-  /// - Results are concatenated in the order of sources. If you want different ordering,
-  ///   sort the resulting list yourself.
+  /// - When [query] is non-empty (and [SearchSource.exactMatch] is false),
+  ///   matching is case-, punctuation-, and diacritic-insensitive, and prefix
+  ///   matches are ordered before substring matches across sources.
   Future<List<T>> search<T>(
     String query,
     List<SearchSource<T>> sources, {
     int? limit,
   }) async {
     if (limit != null && limit <= 0) return [];
-    final results = <T>[];
     final trimmed = query.trim();
 
-    for (final source in sources) {
-      final remaining = limit != null ? limit - results.length : null;
-      if (remaining != null && remaining <= 0) break;
+    if (trimmed.isEmpty) {
+      final results = <T>[];
+      for (final source in sources) {
+        final remaining = limit != null ? limit - results.length : null;
+        if (remaining != null && remaining <= 0) break;
 
-      final effectiveLimit = _minLimit(source.limit, remaining);
+        final effectiveLimit = _minLimit(source.limit, remaining);
+        if (effectiveLimit != null && effectiveLimit <= 0) continue;
+
+        final rows = await _querySourceRows(
+          trimmed,
+          source,
+          limitOverride: effectiveLimit,
+        );
+        results.addAll(rows.map((entry) => source.fromRow(entry.row)));
+      }
+      return results;
+    }
+
+    final rankedItems = <({T item, int rank, int sourceIndex, int rowIndex})>[];
+    for (int sourceIndex = 0; sourceIndex < sources.length; sourceIndex++) {
+      final source = sources[sourceIndex];
+      final effectiveLimit = _minLimit(source.limit, limit);
       if (effectiveLimit != null && effectiveLimit <= 0) continue;
 
-      final rows = await _querySource(
+      final rows = await _querySourceRows(
         trimmed,
         source,
         limitOverride: effectiveLimit,
       );
-      results.addAll(rows.map(source.fromRow));
+      for (int rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+        rankedItems.add((
+          item: source.fromRow(rows[rowIndex].row),
+          rank: rows[rowIndex].rank,
+          sourceIndex: sourceIndex,
+          rowIndex: rowIndex,
+        ));
+      }
     }
 
-    return results;
+    rankedItems.sort((a, b) {
+      final rankCmp = a.rank.compareTo(b.rank);
+      if (rankCmp != 0) return rankCmp;
+      final srcCmp = a.sourceIndex.compareTo(b.sourceIndex);
+      if (srcCmp != 0) return srcCmp;
+      return a.rowIndex.compareTo(b.rowIndex);
+    });
+
+    final capped =
+        limit != null && rankedItems.length > limit
+            ? rankedItems.take(limit)
+            : rankedItems;
+    return capped.map((entry) => entry.item).toList();
   }
 
   /// Searches in a single specific source.
@@ -137,8 +296,8 @@ class SearchService {
   ) async {
     if (source.limit != null && source.limit! <= 0) return [];
     final trimmed = query.trim();
-    final rows = await _querySource(trimmed, source);
-    return rows.map(source.fromRow).toList();
+    final rows = await _querySourceRows(trimmed, source);
+    return rows.map((entry) => source.fromRow(entry.row)).toList();
   }
 
   // ---------------------------------------------------------------------------
@@ -151,25 +310,21 @@ class SearchService {
     return a < b ? a : b;
   }
 
-  Future<List<Map<String, dynamic>>> _querySource<T>(
+  Future<List<({Map<String, dynamic> row, int rank})>> _querySourceRows<T>(
     String trimmedQuery,
     SearchSource<T> source, {
     int? limitOverride,
   }) async {
     final whereParts = <String>[];
     final whereArgs = <dynamic>[];
+    final useSqlExact = trimmedQuery.isNotEmpty && source.exactMatch;
 
-    if (trimmedQuery.isNotEmpty) {
-      // Build OR condition for each searchColumn.
-      final operator = source.exactMatch ? '=' : 'LIKE';
-      final argValue = source.exactMatch ? trimmedQuery : '%$trimmedQuery%';
-      final conditions = source.searchColumns
-          .map((col) => '$col $operator ?')
-          .join(' OR ');
+    if (useSqlExact) {
+      final conditions =
+          source.searchColumns.map((col) => '$col = ?').join(' OR ');
       whereParts.add('($conditions)');
-
       for (var _ in source.searchColumns) {
-        whereArgs.add(argValue);
+        whereArgs.add(trimmedQuery);
       }
     }
 
@@ -180,13 +335,42 @@ class SearchService {
 
     final whereClause =
         whereParts.isNotEmpty ? whereParts.join(' AND ') : null;
+    final effectiveLimit = limitOverride ?? source.limit;
 
-    return await source.database.query(
+    final rawRows = await source.database.query(
       source.tableName,
       where: whereClause,
       whereArgs: whereArgs.isNotEmpty ? whereArgs : null,
       orderBy: source.orderBy,
-      limit: limitOverride ?? source.limit,
+      limit: (trimmedQuery.isEmpty || useSqlExact) ? effectiveLimit : null,
     );
+
+    if (trimmedQuery.isEmpty || useSqlExact) {
+      return rawRows.map((row) => (row: row, rank: 0)).toList();
+    }
+
+    final matched = <({Map<String, dynamic> row, int rank, int index})>[];
+    for (int i = 0; i < rawRows.length; i++) {
+      final row = rawRows[i];
+      final values = source.searchColumns
+          .map((col) => row[col]?.toString() ?? '')
+          .where((v) => v.isNotEmpty);
+      final rank = matchRank(values, trimmedQuery);
+      if (rank >= 0) {
+        matched.add((row: row, rank: rank, index: i));
+      }
+    }
+
+    matched.sort((a, b) {
+      final rankCmp = a.rank.compareTo(b.rank);
+      if (rankCmp != 0) return rankCmp;
+      return a.index.compareTo(b.index);
+    });
+
+    final capped =
+        effectiveLimit != null && matched.length > effectiveLimit
+            ? matched.take(effectiveLimit)
+            : matched;
+    return capped.map((entry) => (row: entry.row, rank: entry.rank)).toList();
   }
 }

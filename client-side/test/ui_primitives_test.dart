@@ -4,13 +4,17 @@ import 'package:calculate/models/tables/activity.dart';
 import 'package:calculate/models/tables/user_profile.dart';
 import 'package:calculate/screens/catalog_activity_screen.dart';
 import 'package:calculate/screens/custom_activity_screen.dart';
+import 'package:calculate/screens/custom_food_screen.dart';
+import 'package:calculate/screens/edit_profile_goals_dialog.dart';
 import 'package:calculate/screens/food_detail_screen.dart';
 import 'package:calculate/screens/food_search_screen.dart';
 import 'package:calculate/services/food_search_service.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/app_screen_header.dart';
 import 'package:calculate/widgets/app_theme.dart';
+import 'package:calculate/widgets/app_tokens.dart';
 import 'package:calculate/widgets/bottom_navigation.dart';
+import 'package:calculate/widgets/drink_intake_bottom_sheet.dart';
 import 'package:calculate/widgets/primitives/app_card.dart';
 import 'package:calculate/widgets/primitives/app_controls.dart';
 import 'package:calculate/widgets/primitives/app_equal_row.dart';
@@ -498,9 +502,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Empty query prompt
+    // 1. Empty query prompt & pill switcher formatting
     expect(find.byType(AppSearchBar), findsOneWidget);
     expect(find.text('Začněte psát název aktivity.'), findsOneWidget);
+    final tabsWidget =
+        tester.widget<AppSegmentedTabs>(find.byType(AppSegmentedTabs));
+    expect(tabsWidget.trackRadius, AppRadii.pill);
+    expect(tabsWidget.tabRadius, AppRadii.banner);
     final tabsRect = tester.getRect(find.byType(AppSegmentedTabs));
     final searchRect = tester.getRect(find.byType(AppSearchBar));
 
@@ -512,12 +520,14 @@ void main() {
     expect(find.text('Nebyla nalezena žádná aktivita.'), findsOneWidget);
     expect(find.text('Zkuste upravit hledaný výraz.'), findsOneWidget);
 
-    // 3. Typing matching query shows formatted count + divider tile with chevron badge
+    // 3. Typing matching query shows formatted count + divider tile with chevron badge & amber kcal
     await tester.enterText(find.byType(TextField), 'Běh');
     await tester.pumpAndSettle();
     expect(find.text('Nalezené aktivity '), findsOneWidget);
     expect(find.text('(1 výsledek)'), findsOneWidget);
     expect(find.text('Běh'), findsAtLeastNWidgets(1));
+    final kcalText = tester.widget<Text>(find.textContaining(' kcal').last);
+    expect(kcalText.style?.color, AppColors.activityAmber);
     expect(find.text(' / 30 min'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
 
@@ -627,7 +637,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Energie'), findsOneWidget);
+    expect(find.text('Na 20 000 g'), findsOneWidget);
     expect(find.text('Bílkoviny'), findsOneWidget);
 
     // 3. FoodSearchScreen result tile with long unit & large kcal renders without overflow.
@@ -673,5 +683,409 @@ void main() {
     await tester.enterText(find.byType(TextField), 'běh');
     await tester.pumpAndSettle();
     expect(find.text(' / 30 min'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Placeholder + unit fields across screens match CustomFood macro style and scale relative to box height',
+      (tester) async {
+    // 1. Box-height scaling on AppTextField(numericUnitStyle: true) across 30/34/42/48dp boxes.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              AppTextField(
+                fieldKey: ValueKey('box_30'),
+                hintText: '0',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 30),
+              ),
+              AppTextField(
+                fieldKey: ValueKey('box_34'),
+                hintText: '0',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 34),
+              ),
+              AppTextField(
+                fieldKey: ValueKey('box_42'),
+                hintText: '100',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 42),
+              ),
+              AppTextField(
+                fieldKey: ValueKey('box_48'),
+                hintText: '100',
+                suffixText: 'g',
+                numericUnitStyle: true,
+                constraints: BoxConstraints(minHeight: 48),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    double unitSizeOf(Key key) {
+      final text = tester.widget<Text>(
+        find.descendant(of: find.byKey(key), matching: find.text('g')),
+      );
+      expect(text.style?.color, AppColors.darkGreen);
+      expect(text.style?.fontWeight, FontWeight.w500);
+      return text.style!.fontSize!;
+    }
+
+    final u30 = unitSizeOf(const ValueKey('box_30'));
+    final u34 = unitSizeOf(const ValueKey('box_34'));
+    final u42 = unitSizeOf(const ValueKey('box_42'));
+    final u48 = unitSizeOf(const ValueKey('box_48'));
+    expect(u30, lessThan(u34));
+    expect(u34, 13.0);
+    expect(u34, lessThan(u42));
+    expect(u42, lessThan(u48));
+    expect(u48, 14.0);
+
+    for (final key in const [
+      ValueKey('box_30'),
+      ValueKey('box_34'),
+      ValueKey('box_42'),
+      ValueKey('box_48'),
+    ]) {
+      final tf = tester.widget<TextField>(
+        find.descendant(of: find.byKey(key), matching: find.byType(TextField)),
+      );
+      expect(tf.textAlign, TextAlign.right);
+      expect(tf.decoration?.hintStyle?.color, AppColors.hint);
+      expect(tf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+      expect(tf.style?.fontSize, tf.decoration?.hintStyle?.fontSize);
+    }
+
+    // 2. FoodDetailScreen amount field matches reference macro box style.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FoodDetailScreen(
+          food: FoodSearchResult(
+            id: 1,
+            name: 'Jablko',
+            source: FoodSource.catalog,
+            kcalPer100: 52,
+            proteinPer100: 0.3,
+            carbsPer100: 13.8,
+            fatPer100: 0.2,
+            unit: 'g',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final detailTf = tester.widget<TextField>(find.byType(TextField));
+    expect(detailTf.textAlign, TextAlign.left);
+    expect(detailTf.decoration?.hintText, '100');
+    expect(detailTf.decoration?.hintStyle?.color, AppColors.hint);
+    expect(detailTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+    final detailUnitFinder = find.descendant(
+      of: find.byType(TextField),
+      matching: find.text('g'),
+    );
+    final detailUnit = tester.widget<Text>(detailUnitFinder);
+    expect(detailUnit.style?.color, AppColors.darkGreen);
+    expect(detailUnit.style?.fontSize, 14.0);
+    expect(
+      tester.getCenter(detailUnitFinder).dx,
+      greaterThan(tester.getCenter(find.byType(TextField)).dx),
+    );
+
+    // 2b. DrinkIntakeBottomSheet full-row water field also aligns value left with unit on right.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(body: DrinkIntakeBottomSheet()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final waterField = find.byKey(const ValueKey('water_custom_amount_field'));
+    final waterTf = tester.widget<TextField>(
+      find.descendant(of: waterField, matching: find.byType(TextField)),
+    );
+    expect(waterTf.textAlign, TextAlign.left);
+    expect(waterTf.decoration?.hintText, '350');
+    expect(waterTf.decoration?.hintStyle?.color, AppColors.hint);
+    final waterUnitFinder = find.descendant(
+      of: waterField,
+      matching: find.text('ml'),
+    );
+    expect(tester.widget<Text>(waterUnitFinder).style?.color, AppColors.darkGreen);
+    expect(
+      tester.getCenter(waterUnitFinder).dx,
+      greaterThan(tester.getCenter(waterField).dx),
+    );
+
+    // 3. EditProfileGoalsDialog fields use right-aligned italic hint + dark unit.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: EditProfileGoalsDialog(
+            creatingProfile: true,
+            profile: UserProfile(
+              name: 'Test',
+              age: 25,
+              gender: 'M',
+              weightKg: 70,
+              heightCm: 175,
+              dailyKcalGoal: 2000,
+              dailyKcalExpenditureGoal: 2500,
+              dailyProteinGoal: 120,
+              dailyCarbsGoal: 220,
+              dailyFatGoal: 65,
+              dailyWaterGoalMl: 2000,
+            ),
+            onSave: (_) async => true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final weightTf = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const ValueKey('Aktuální váha')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(weightTf.textAlign, TextAlign.right);
+    expect(weightTf.decoration?.hintText, '70');
+    expect(weightTf.decoration?.hintStyle?.color, AppColors.hint);
+    expect(weightTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+    final weightUnit = tester.widget<Text>(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('Aktuální váha')),
+            matching: find.text('kg'),
+          )
+          .first,
+    );
+    expect(weightUnit.style?.color, AppColors.darkGreen);
+    expect(weightUnit.style?.fontSize, 14.0);
+
+    // 4. CustomFoodScreen reference macro box retains exact 16/13 ratio.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const CustomFoodScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final kcalTf = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('custom_food_kcal_field')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(kcalTf.textAlign, TextAlign.right);
+    expect(kcalTf.decoration?.hintStyle?.fontStyle, FontStyle.italic);
+    expect(kcalTf.decoration?.hintStyle?.color, AppColors.hint);
+    final kcalUnit = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('custom_food_kcal_field')),
+        matching: find.text('kcal'),
+      ),
+    );
+    expect(kcalUnit.style?.color, AppColors.darkGreen);
+    expect(kcalUnit.style?.fontSize, 13.0);
+  });
+
+  testWidgets(
+      'Activity logging screens use rounded pill input fields and banner radius matching food theme',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CustomActivityScreen(onSave: (_) async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final customInputs = tester
+        .widgetList<AppLabeledInputRow>(find.byType(AppLabeledInputRow))
+        .toList();
+    expect(customInputs, hasLength(3));
+    for (final row in customInputs) {
+      expect(row.borderRadius, AppRadii.pill);
+    }
+
+    final fakeDb = _FakeActivityDatabase([
+      Activity(
+        id: 1,
+        name: 'Nordic walking (chůze)',
+        kcalPerHourPerKg: 5.5,
+        hasDistance: true,
+      ),
+      Activity(
+        id: 2,
+        name: 'Běh',
+        kcalPerHourPerKg: 10.0,
+        hasDistance: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Activity search handles missing diacritics/punctuation and puts prefix matches first.
+    await tester.enterText(find.byType(TextField), 'ch');
+    await tester.pumpAndSettle();
+    expect(find.text('Nordic walking (chůze)'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Beh!');
+    await tester.pumpAndSettle();
+    expect(find.text('Běh'), findsOneWidget);
+
+    await tester.tap(find.text('Běh').last);
+    await tester.pumpAndSettle();
+
+    final banner = tester.widget<AppTintedBanner>(find.byType(AppTintedBanner));
+    expect(banner.borderRadius, AppRadii.banner);
+
+    final catalogInputs = tester
+        .widgetList<AppLabeledInputRow>(find.byType(AppLabeledInputRow))
+        .toList();
+    expect(catalogInputs, hasLength(2));
+    for (final row in catalogInputs) {
+      expect(row.borderRadius, AppRadii.pill);
+    }
+  });
+
+  testWidgets(
+      'Activity screens advance focus down across write-in fields like CustomFoodScreen',
+      (tester) async {
+    bool isFocused(Finder fieldFinder) {
+      final editable = find.descendant(
+        of: fieldFinder,
+        matching: find.byType(EditableText),
+      );
+      return tester.widget<EditableText>(editable).focusNode.hasFocus;
+    }
+
+    // 1. CustomActivityScreen: Název -> Vydaná energie -> Doba trvání -> Vzdálenost.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CustomActivityScreen(onSave: (_) async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final customFields = find.byType(TextField);
+    expect(customFields, findsNWidgets(4));
+
+    final nameField = customFields.at(0);
+    final energyField = customFields.at(1);
+    final customDurationField = customFields.at(2);
+    final customDistanceField = customFields.at(3);
+
+    expect(tester.widget<TextField>(nameField).textInputAction, TextInputAction.next);
+    expect(tester.widget<TextField>(energyField).textInputAction, TextInputAction.next);
+    expect(
+      tester.widget<TextField>(customDurationField).textInputAction,
+      TextInputAction.next,
+    );
+    expect(
+      tester.widget<TextField>(customDistanceField).textInputAction,
+      TextInputAction.done,
+    );
+
+    await tester.tap(nameField);
+    await tester.pump();
+    expect(isFocused(nameField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(energyField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(customDurationField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(customDistanceField), isTrue);
+
+    // 2. CatalogActivityScreen: Doba trvání -> Vzdálenost (when hasDistance) & Done (when !hasDistance).
+    final fakeDb = _FakeActivityDatabase([
+      Activity(id: 1, name: 'Běh', kcalPerHourPerKg: 10.0, hasDistance: true),
+      Activity(id: 2, name: 'Jóga', kcalPerHourPerKg: 3.0, hasDistance: false),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'Běh');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Běh').last);
+    await tester.pumpAndSettle();
+
+    final durationRunField = find.byType(TextField).at(0);
+    final distanceRunField = find.byType(TextField).at(1);
+    expect(
+      tester.widget<TextField>(durationRunField).textInputAction,
+      TextInputAction.next,
+    );
+    expect(
+      tester.widget<TextField>(distanceRunField).textInputAction,
+      TextInputAction.done,
+    );
+
+    await tester.tap(durationRunField);
+    await tester.pump();
+    expect(isFocused(durationRunField), isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    expect(isFocused(distanceRunField), isTrue);
+
+    // Activity without distance ends with TextInputAction.done on Doba trvání.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: CatalogActivityScreen(
+          key: const ValueKey('catalog_yoga_focus'),
+          userDatabase: fakeDb,
+          onSave: (_) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Jóga');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jóga').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).textInputAction,
+      TextInputAction.done,
+    );
   });
 }

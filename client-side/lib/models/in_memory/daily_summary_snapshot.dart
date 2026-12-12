@@ -1,4 +1,6 @@
+import '../../database/food_database.dart';
 import '../../database/user_database.dart';
+import '../../services/diary_food_sync_service.dart';
 import '../tables/activity_log.dart';
 import '../tables/diary_entry.dart';
 import '../tables/user_profile.dart';
@@ -6,6 +8,21 @@ import '../tables/user_profile.dart';
 /// In-memory aggregation of a single calendar day's diary entries,
 /// activity logs, hydration, macronutrients, and profile goals.
 class DailySummarySnapshot {
+  static final Expando<
+    Map<String, ({DailySummarySnapshot snapshot, bool hasActivityLogs})>
+  >
+  _cacheByDb = Expando();
+
+  /// Returns the most recently loaded snapshot for ([userDb], [dateKey]), if any.
+  static ({DailySummarySnapshot snapshot, bool hasActivityLogs})?
+  cachedForDate({required UserDatabase userDb, required String dateKey}) =>
+      _cacheByDb[userDb]?[dateKey];
+
+  /// Clears any cached snapshots associated with [userDb].
+  static void clearCacheFor(UserDatabase userDb) {
+    _cacheByDb[userDb]?.clear();
+  }
+
   final List<DiaryEntry> diaryEntries;
   final List<ActivityLog> activityLogs;
 
@@ -60,11 +77,20 @@ class DailySummarySnapshot {
   /// from [userDb].
   static Future<DailySummarySnapshot> loadForDate({
     required UserDatabase userDb,
+    FoodDatabase? foodDb,
     required String dateKey,
+    DateTime? today,
     bool loadActivityLogs = true,
     bool includeBasalMetabolism = true,
   }) async {
-    final entries = await userDb.getDiaryEntriesByDate(dateKey);
+    final rawEntries = await userDb.getDiaryEntriesByDate(dateKey);
+    final entries = await DiaryFoodSyncService.syncRecentEntriesForDate(
+      userDb: userDb,
+      foodDb: foodDb,
+      dateKey: dateKey,
+      entries: rawEntries,
+      today: today,
+    );
     final hydration = await userDb.getHydrationSummaryByDate(dateKey);
 
     List<ActivityLog> activities = const [];
@@ -93,7 +119,7 @@ class DailySummarySnapshot {
       fat += entry.fatG;
     }
 
-    return DailySummarySnapshot(
+    final snapshot = DailySummarySnapshot(
       diaryEntries: entries,
       activityLogs: activities,
       eatenKcal: kcal,
@@ -114,6 +140,11 @@ class DailySummarySnapshot {
       goalExpenditureKcal: profile?.dailyKcalExpenditureGoal ??
           UserProfile.defaultDailyKcalExpenditureGoal,
     );
+    (_cacheByDb[userDb] ??= {})[dateKey] = (
+      snapshot: snapshot,
+      hasActivityLogs: loadActivityLogs,
+    );
+    return snapshot;
   }
 
   /// Returns a new snapshot without [entry] and immediately recalculates

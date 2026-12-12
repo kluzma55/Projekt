@@ -141,6 +141,7 @@ class DiaryDateHeader extends StatelessWidget {
     final normalizedSelected = DiaryDateUtils.dateOnly(selectedDate);
     final normalizedToday = DiaryDateUtils.dateOnly(today);
     final isToday = !normalizedSelected.isBefore(normalizedToday);
+    final showYear = normalizedSelected.year != normalizedToday.year;
     final dateRowHeight = MediaQuery.textScalerOf(context).scale(29.0);
 
     return LayoutBuilder(
@@ -231,16 +232,18 @@ class DiaryDateHeader extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 1),
-                        Text(
-                          '${normalizedSelected.year}',
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.summaryMuted,
+                        if (showYear) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            '${normalizedSelected.year}',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.summaryMuted,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -389,16 +392,16 @@ class _DiaryDatePickerDialogState extends State<DiaryDatePickerDialog> {
     }
   }
 
+  static const int _calendarWeekCount = 6;
+  static const int _calendarCellCount = _calendarWeekCount * 7;
+
   List<DateTime> _buildCalendarGridDays() {
     final firstDayOfMonth =
         DateTime(_displayedMonth.year, _displayedMonth.month, 1);
     final leadingDays = firstDayOfMonth.weekday - 1; // 0 (Mon) .. 6 (Sun)
-    final daysInMonth =
-        DateUtils.getDaysInMonth(_displayedMonth.year, _displayedMonth.month);
-    final totalCells = ((leadingDays + daysInMonth + 6) ~/ 7) * 7;
 
     return List<DateTime>.generate(
-      totalCells,
+      _calendarCellCount,
       (index) => DateTime(
         _displayedMonth.year,
         _displayedMonth.month,

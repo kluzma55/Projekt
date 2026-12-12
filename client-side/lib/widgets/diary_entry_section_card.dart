@@ -20,12 +20,19 @@ class DiaryEntryItemData {
   final IconData? leadingIcon;
   final Color? iconBgColor;
   final Color? iconColor;
+  final IconData? leadingActionIcon;
+  final Color? leadingActionIconColor;
+  final double leadingActionIconSize;
+  final double leadingActionGap;
   final IconData? inlineBadgeIcon;
   final Color? inlineBadgeColor;
   final String? inlineBadgeLabel;
   final IconData? trailingIcon;
   final Color? trailingIconColor;
   final VoidCallback? onTap;
+  final Key? titleWarningKey;
+  final VoidCallback? onTitleWarningTap;
+  final String? titleWarningSemanticLabel;
   final Key? dismissKey;
   final ConfirmDismissCallback? confirmDismiss;
   final VoidCallback? onDismissed;
@@ -40,12 +47,19 @@ class DiaryEntryItemData {
     this.leadingIcon,
     this.iconBgColor,
     this.iconColor,
+    this.leadingActionIcon,
+    this.leadingActionIconColor,
+    this.leadingActionIconSize = 14.0,
+    this.leadingActionGap = 6.0,
     this.inlineBadgeIcon,
     this.inlineBadgeColor,
     this.inlineBadgeLabel,
     this.trailingIcon,
     this.trailingIconColor,
     this.onTap,
+    this.titleWarningKey,
+    this.onTitleWarningTap,
+    this.titleWarningSemanticLabel,
     this.dismissKey,
     this.confirmDismiss,
     this.onDismissed,
@@ -67,6 +81,8 @@ class DiaryStickySection extends StatelessWidget {
   final double rowBorderRadius;
   final double rowGap;
   final double bottomSpacing;
+  final double rowHorizontalPaddingLeft;
+  final double rowHorizontalPaddingRight;
 
   const DiaryStickySection({
     super.key,
@@ -81,6 +97,8 @@ class DiaryStickySection extends StatelessWidget {
     this.rowBorderRadius = 10.0,
     this.rowGap = 4.0,
     this.bottomSpacing = 8.0,
+    this.rowHorizontalPaddingLeft = 10.0,
+    this.rowHorizontalPaddingRight = 10.0,
   });
 
   @override
@@ -98,7 +116,11 @@ class DiaryStickySection extends StatelessWidget {
             totalKcalText: totalKcalText,
             accentColor: accentColor,
             backgroundColor: headerBackgroundColor,
-            horizontalPadding: horizontalPadding,
+            // Match the entry row's right inner padding so category and entry
+            // calorie totals align at their right edges.
+            padding: horizontalPadding.add(
+              EdgeInsets.only(right: rowHorizontalPaddingRight),
+            ),
             extent: headerExtent,
             barHeight: barHeight,
           ),
@@ -113,7 +135,12 @@ class DiaryStickySection extends StatelessWidget {
             itemBuilder: (_, index) => DiaryEntryRow(
               item: items[index],
               borderRadius: rowBorderRadius,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: EdgeInsets.fromLTRB(
+                rowHorizontalPaddingLeft,
+                8,
+                rowHorizontalPaddingRight,
+                8,
+              ),
             ),
           ),
         ),
@@ -127,7 +154,7 @@ class _DiaryStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
   final String totalKcalText;
   final Color accentColor;
   final Color backgroundColor;
-  final EdgeInsetsGeometry horizontalPadding;
+  final EdgeInsetsGeometry padding;
   final double extent;
   final double barHeight;
 
@@ -136,7 +163,7 @@ class _DiaryStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.totalKcalText,
     required this.accentColor,
     required this.backgroundColor,
-    required this.horizontalPadding,
+    required this.padding,
     required this.extent,
     required this.barHeight,
   });
@@ -155,7 +182,7 @@ class _DiaryStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) {
     return Container(
       color: backgroundColor,
-      padding: horizontalPadding,
+      padding: padding,
       alignment: Alignment.centerLeft,
       child: Row(
         children: [
@@ -201,7 +228,7 @@ class _DiaryStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
         oldDelegate.totalKcalText != totalKcalText ||
         oldDelegate.accentColor != accentColor ||
         oldDelegate.backgroundColor != backgroundColor ||
-        oldDelegate.horizontalPadding != horizontalPadding ||
+        oldDelegate.padding != padding ||
         oldDelegate.extent != extent ||
         oldDelegate.barHeight != barHeight;
   }
@@ -370,6 +397,14 @@ class DiaryEntryRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          if (item.leadingActionIcon != null) ...[
+            Icon(
+              item.leadingActionIcon,
+              size: item.leadingActionIconSize,
+              color: item.leadingActionIconColor ?? AppColors.summaryMuted,
+            ),
+            SizedBox(width: item.leadingActionGap),
+          ],
           if (item.leadingIcon != null) ...[
             Container(
               width: 21,
@@ -392,14 +427,48 @@ class DiaryEntryRow extends StatelessWidget {
               spacing: 8,
               runSpacing: 2,
               children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.darkGreen,
+                if (item.onTitleWarningTap == null)
+                  Text(
+                    item.title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.darkGreen,
+                    ),
+                  )
+                else
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.title,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.darkGreen,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      InkWell(
+                        key: item.titleWarningKey,
+                        onTap: item.onTitleWarningTap,
+                        customBorder: const CircleBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Icon(
+                            Icons.error_outline,
+                            size: 15,
+                            color: Theme.of(context).colorScheme.error,
+                            semanticLabel:
+                                item.titleWarningSemanticLabel ??
+                                'Potravina byla upravena',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
                 if (item.inlineBadgeIcon == null)
                   Text(
                     item.subtitle,
