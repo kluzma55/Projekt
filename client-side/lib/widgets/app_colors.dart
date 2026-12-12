@@ -14,6 +14,9 @@ abstract class AppColors {
   /// of the daily goal (with [green] stripes overlaid when over the goal).
   static const calorieRingGreen = Color(0xFF52886B);
 
+  /// Light green expenditure series in the Overview chart.
+  static const energyExpenditureGreen = Color(0xFF9EBA83);
+
   /// Primary dark text for headings, titles, input values, and labels.
   static const darkGreen = Color(0xFF233B2D);
 
@@ -41,6 +44,9 @@ abstract class AppColors {
   /// Primary hydration blue accent: water icons, active borders, focused fluid
   /// input outline, and add/remove fluid button icons.
   static const waterBlue = Color(0xFF4B90D6);
+
+  /// Contrasting blue for hydration goal indicators.
+  static const waterGoalBlue = Color(0xFF174A75);
 
   /// Soft blue fill for active fluid preset buttons, focused/active custom
   /// fluid input, and hydration icon badges.

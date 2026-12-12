@@ -2,7 +2,7 @@ class Activity {
   final int? id;
   final String name;
   final double kcalPerHourPerKg; // Base expenditure coefficient (MET)
-  final bool hasDistance;        // True = Distance and Average pace are shown in UI
+  final bool hasDistance; // True = Distance and Average pace are shown in UI
 
   Activity({
     this.id,
@@ -16,9 +16,9 @@ class Activity {
     if (distanceKm == null || distanceKm <= 0 || durationMinutes <= 0) {
       return '--:-- min/km';
     }
-    final paceDecimal = durationMinutes / distanceKm;
-    final mins = paceDecimal.floor();
-    final secs = ((paceDecimal - mins) * 60).round();
+    final secondsPerKm = (durationMinutes * 60 / distanceKm).round();
+    final mins = secondsPerKm ~/ 60;
+    final secs = secondsPerKm % 60;
     return '$mins:${secs.toString().padLeft(2, '0')} min/km';
   }
 
@@ -43,17 +43,17 @@ class Activity {
         effectiveCoeff = (speedKmh * 1.12).clamp(6.0, 18.0);
       } else if (lowerName.contains('chůze')) {
         effectiveCoeff = (speedKmh * 0.85).clamp(2.5, 8.0);
-      } else if (lowerName.contains('kolo') || lowerName.contains('cyklistika')) {
+      } else if (lowerName.contains('kolo') ||
+          lowerName.contains('cyklistika')) {
         effectiveCoeff = (speedKmh * 0.42).clamp(4.0, 16.0);
       }
     }
 
     // 2. Basal expenditure by weight, height, age, and gender (Mifflin-St Jeor)
-    final isFemale = gender.toUpperCase() == 'F' || gender.toLowerCase() == 'žena';
-    final bmrPerDay = (10 * weightKg) +
-        (6.25 * heightCm) -
-        (5 * age) +
-        (isFemale ? -161 : 5);
+    final isFemale =
+        gender.toUpperCase() == 'F' || gender.toLowerCase() == 'žena';
+    final bmrPerDay =
+        (10 * weightKg) + (6.25 * heightCm) - (5 * age) + (isFemale ? -161 : 5);
     final bmrPerHour = bmrPerDay / 24.0;
 
     // 3. Total estimate of expended energy rounded to whole kcal

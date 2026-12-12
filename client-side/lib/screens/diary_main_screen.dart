@@ -178,6 +178,8 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     final savedEntry = await DiaryActionFlows.addFood(
       context: context,
       date: _selectedDate,
+      userDatabase: _userDb,
+      foodDatabase: widget.foodDatabase,
       foodSearchService: widget.foodSearchService,
       diaryEntryService: widget.diaryEntryService,
     );
@@ -270,6 +272,8 @@ class _DiaryMainScreenState extends State<DiaryMainScreen> {
     final updated = await DiaryActionFlows.editFood(
       context: context,
       entry: normalizedEntry,
+      userDatabase: _userDb,
+      foodDatabase: widget.foodDatabase,
       diaryEntryService: widget.diaryEntryService,
     );
 

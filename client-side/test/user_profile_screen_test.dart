@@ -398,7 +398,9 @@ void main() {
     );
     await _waitFor(tester, find.text('Začněte psát název aktivity.'));
     expect(find.byType(CatalogActivityScreen), findsOneWidget);
-    await tester.enterText(search, 'Plavání');
+    await tester.enterText(search, 'plav');
+    await tester.pumpAndSettle();
+    expect(find.text('Běh'), findsNothing);
     final swimming = find.byWidgetPredicate(
       (widget) => widget is Text && widget.data == 'Plavání',
     );
@@ -410,10 +412,11 @@ void main() {
         of: find.widgetWithText(AppLabeledInputRow, 'Doba trvání'),
         matching: find.byType(TextFormField),
       ),
-      '30',
+      '45',
     );
     await tester.pump();
-    expect(find.text('236 kcal'), findsOneWidget);
+    // 1619 kcal/den × 7 MET × 0,75 h / 24 h = 354,15625 kcal.
+    expect(find.text('354 kcal'), findsOneWidget);
     final saveActivity = find.text('Zapsat do deníku');
     await tester.ensureVisible(saveActivity);
     await tester.tap(saveActivity);
@@ -421,7 +424,16 @@ void main() {
     final logs = await tester.runAsync(
       () => db.getActivityLogsByDate('2026-01-01'),
     );
-    expect(logs?.single.burnedKcal, 236);
+    final savedActivity = logs!.single;
+    final catalog = await tester.runAsync(db.getAllActivities);
+    expect(
+      savedActivity.activityId,
+      catalog!.singleWhere((activity) => activity.name == 'Plavání').id,
+    );
+    expect(savedActivity.activityName, 'Plavání');
+    expect(savedActivity.durationMinutes, 45);
+    expect(savedActivity.burnedKcal, 354);
+    expect(savedActivity.date, '2026-01-01');
 
     await _openProfileTab(tester);
     await _tap(tester, find.text('Deník'));

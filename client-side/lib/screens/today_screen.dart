@@ -82,6 +82,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final savedEntry = await DiaryActionFlows.addFood(
       context: context,
       date: _effectiveDate,
+      userDatabase: _userDb,
       foodSearchService: widget.foodSearchService,
       diaryEntryService: widget.diaryEntryService,
     );

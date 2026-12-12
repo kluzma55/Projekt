@@ -359,6 +359,153 @@ void main() {
     );
   }
 
+  testWidgets('Deník načítá správný den přes přelom měsíce i roku', (
+    tester,
+  ) async {
+    setPhoneSurface(tester);
+    final dates = {
+      '2025-11-30': 'Listopadový oběd',
+      '2025-12-01': 'Prosincová snídaně',
+      '2025-12-31': 'Silvestrovská večeře',
+      '2026-01-01': 'Novoroční snídaně',
+    };
+    for (final entry in dates.entries) {
+      fakeDb.diaryEntries.add(
+        DiaryEntry(
+          foodId: 0,
+          foodName: entry.value,
+          amount: 100,
+          kcal: 100,
+          proteinG: 0,
+          carbsG: 0,
+          fatG: 0,
+          mealType: DiaryEntry.breakfast,
+          date: entry.key,
+        ),
+      );
+    }
+
+    void expectDay(String date) {
+      for (final entry in dates.entries) {
+        expect(
+          find.text(entry.value),
+          entry.key == date ? findsOneWidget : findsNothing,
+        );
+      }
+    }
+
+    for (final (before, after) in [
+      ('2025-11-30', '2025-12-01'),
+      ('2025-12-31', '2026-01-01'),
+    ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        createDiaryApp(initialDate: DateTime.parse(before)),
+      );
+      await tester.pumpAndSettle();
+      expectDay(before);
+      await tester.tap(find.byKey(const ValueKey('diary_next_day_button')));
+      await tester.pumpAndSettle();
+      expectDay(after);
+      await tester.tap(find.byKey(const ValueKey('diary_prev_day_button')));
+      await tester.pumpAndSettle();
+      expectDay(before);
+    }
+  });
+
+  testWidgets('TodayScreen načte celý den z izolované app.db', (tester) async {
+    setPhoneSurface(tester);
+    const date = '2026-01-01';
+    final db = UserDatabase.instance;
+    final directory = (await tester.runAsync(() async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      await db.close();
+      final dir = await Directory.systemTemp.createTemp('today_real_db_');
+      await databaseFactory.setDatabasesPath(dir.path);
+      return dir;
+    }))!;
+    addTearDown(() async {
+      await db.close();
+      await directory.delete(recursive: true);
+    });
+    await tester.runAsync(() async {
+      await db.insertUserProfile(
+        UserProfile(
+          name: 'Test',
+          weightKg: 80,
+          heightCm: 180,
+          age: 30,
+          gender: 'M',
+          dailyKcalGoal: 2200,
+          dailyKcalExpenditureGoal: 2600,
+          dailyProteinGoal: 150,
+          dailyCarbsGoal: 250,
+          dailyFatGoal: 70,
+          dailyWaterGoalMl: 2500,
+        ),
+      );
+      await db.insertDiaryEntry(
+        DiaryEntry(
+          foodId: 0,
+          foodName: 'Oběd',
+          amount: 100,
+          kcal: 480,
+          proteinG: 32,
+          carbsG: 55,
+          fatG: 14,
+          date: date,
+        ),
+      );
+      await db.adjustPureWater(date: date, deltaMl: 650);
+      await db.insertActivityLog(
+        ActivityLog(
+          activityName: 'Plavání',
+          durationMinutes: 45,
+          burnedKcal: 389,
+          date: date,
+        ),
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: TodayScreen(userDatabase: db, selectedDate: DateTime.parse(date)),
+      ),
+    );
+    final loaded = find.byWidgetPredicate(
+      (widget) => widget is DailySummaryCard && widget.eatenKcal == 480,
+    );
+    for (
+      var attempt = 0;
+      attempt < 100 && loaded.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    expect(loaded, findsOneWidget);
+    final card = tester.widget<DailySummaryCard>(loaded);
+    expect(card.goalIntakeKcal, 2200);
+    expect(card.proteinGrams, 32);
+    expect(card.carbsGrams, 55);
+    expect(card.fatGrams, 14);
+    expect(card.waterLiters, 0.65);
+    expect(card.goalLiters, 2.5);
+    expect(card.basalKcal, 1780);
+    expect(card.activityKcal, 389);
+    expect(card.goalExpenditureKcal, 2600);
+    for (final label in ['Zapsat jídlo', 'Zapsat aktivitu', 'Dnes', 'Deník']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'DiaryMainScreen defaults to today, blocks future days, shows disabled >>| on today, uses short weekdays without layout jump, and switches days via arrows and >>|',
       (tester) async {

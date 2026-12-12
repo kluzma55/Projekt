@@ -1,9 +1,15 @@
+class DuplicateBodyMeasurementDate implements Exception {
+  const DuplicateBodyMeasurementDate();
+}
+
 class BodyMeasurement {
+  static const minWeightKg = 1;
+  static const maxWeightKg = 500;
   final int? id;
-  final String date;             // Measurement date in 'YYYY-MM-DD' format
-  final double weightKg;         // Current weight in kg
-  final double? bodyFatPercent;  // Optional body fat percentage
-  final double? muscleMassKg;    // Optional muscle mass in kg
+  final String date; // Measurement date in 'YYYY-MM-DD' format
+  final double weightKg; // Current weight in kg
+  final double? bodyFatPercent; // Optional body fat percentage
+  final double? muscleMassKg; // Optional muscle mass in kg
 
   BodyMeasurement({
     this.id,

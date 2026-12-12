@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'helpers/test_database_scope.dart';
 
 class _FakeFoodSearchService extends FoodSearchService {
   final List<FoodSearchResult> items;
@@ -113,6 +114,8 @@ void _configurePhoneViewport(WidgetTester tester) {
 }
 
 void main() {
+  final databaseScope = TestDatabaseScope('custom_meal_test_');
+
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -635,7 +638,10 @@ void main() {
     });
   });
 
-  group('CustomItemsScreen & SavedCustomItemsScreen', () {
+  group('CustomItemsScreen přepínání produkt / recept', () {
+    setUp(databaseScope.setUp);
+    tearDown(databaseScope.tearDown);
+
     testWidgets(
         'přepíná Potravina / Recept se správnými nadpisy a Uložené limituje 50 položek s checkboxem Ukázat vše',
         (tester) async {

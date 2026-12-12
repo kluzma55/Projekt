@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -14,26 +13,16 @@ import 'package:calculate/models/tables/custom_meal.dart';
 import 'package:calculate/models/tables/custom_food.dart';
 import 'package:calculate/models/tables/body_measurement.dart';
 import 'package:calculate/models/tables/water_log.dart';
+import 'helpers/test_database_scope.dart';
 
 void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
+  final databaseScope = TestDatabaseScope('database_crud_test_');
 
-  setUp(() async {
-    // First close existing connections (release file handles), then delete files
-    await FoodDatabase.instance.close();
-    await UserDatabase.instance.close();
-    final dbPath = await getDatabasesPath();
-    final foodFile = File(p.join(dbPath, 'food.db'));
-    final userFile = File(p.join(dbPath, 'app.db'));
-    if (await foodFile.exists()) await foodFile.delete();
-    if (await userFile.exists()) await userFile.delete();
-  });
+  setUp(databaseScope.setUp);
 
-  tearDown(() async {
-    await FoodDatabase.instance.close();
-    await UserDatabase.instance.close();
-  });
+  tearDown(databaseScope.tearDown);
 
   test('CRUD operace pro food.db (Dbversion a Food včetně is_used)', () async {
     final foodDb = FoodDatabase.instance;
@@ -347,6 +336,15 @@ await userDb.insertBodyMeasurement(
               daily_carbs_goal REAL NOT NULL,
               daily_fat_goal REAL NOT NULL,
               daily_water_goal_ml REAL NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE BodyMeasurement (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              date TEXT NOT NULL,
+              weight_kg REAL NOT NULL,
+              body_fat_percent REAL,
+              muscle_mass_kg REAL
             )
           ''');
           await db.insert('UserProfile', legacyProfile);
