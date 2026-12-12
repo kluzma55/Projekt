@@ -146,7 +146,6 @@ class DiaryDateHeader extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final useBalancedSides = constraints.maxWidth >= 340;
         final prevButton = _CircleNavButton(
           buttonKey: const ValueKey('diary_prev_day_button'),
           icon: Icons.chevron_left,
@@ -166,16 +165,7 @@ class DiaryDateHeader extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if (useBalancedSides)
-                    SizedBox(
-                      width: 90,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: prevButton,
-                      ),
-                    )
-                  else
-                    prevButton,
+                  prevButton,
                   const SizedBox(width: AppSpacing.smallGap),
                   Expanded(
                     child: Column(
@@ -190,42 +180,44 @@ class DiaryDateHeader extends StatelessWidget {
                             borderRadius: BorderRadius.circular(AppRadii.chip),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
+                                horizontal: 4,
                                 vertical: 2,
                               ),
                               child: SizedBox(
                                 height: dateRowHeight,
                                 child: Center(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.calendar_month_outlined,
-                                          size: 20,
-                                          color: AppColors.green,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          DiaryDateUtils.formatWeekdayDayMonth(
-                                            normalizedSelected,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.calendar_month_outlined,
+                                        size: 20,
+                                        color: AppColors.green,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            DiaryDateUtils.formatWeekdayDayMonth(
+                                              normalizedSelected,
+                                            ),
+                                            maxLines: 1,
+                                            style: const TextStyle(
+                                              fontSize: 16.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.darkGreen,
+                                            ),
                                           ),
-                                          maxLines: 1,
-                                          style: const TextStyle(
-                                            fontSize: 19,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.darkGreen,
-                                          ),
                                         ),
-                                        const SizedBox(width: 2),
-                                        const Icon(
-                                          Icons.keyboard_arrow_down,
-                                          size: 21,
-                                          color: AppColors.darkGreen,
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      const Icon(
+                                        Icons.keyboard_arrow_down,
+                                        size: 20,
+                                        color: AppColors.darkGreen,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),

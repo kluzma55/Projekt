@@ -2985,4 +2985,100 @@ void main() {
         tester.getSize(find.byType(DailySummaryCard)).height;
     expect(frame1CardHeight, closeTo(settledCardHeight, 0.1));
   });
+
+  testWidgets(
+      'DiaryDateHeader keeps calendar button, icons, and unscaled date text height constant across short and long dates',
+      (tester) async {
+    setPhoneSurface(tester);
+
+    // 1. On 412x915, calendar button and icons remain exact constant size across all dates & years.
+    await tester.pumpWidget(createDiaryApp(initialDate: DateTime(2025, 11, 30)));
+    await tester.pumpAndSettle();
+
+    final calendarButton = find.byKey(const ValueKey('diary_calendar_button'));
+    final calendarIcon = find.descendant(
+      of: calendarButton,
+      matching: find.byIcon(Icons.calendar_month_outlined),
+    );
+    final chevronIcon = find.descendant(
+      of: calendarButton,
+      matching: find.byIcon(Icons.keyboard_arrow_down),
+    );
+
+    // Icons must never sit inside a FittedBox that scales them with date width.
+    expect(
+      find.ancestor(of: calendarIcon, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(of: chevronIcon, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+
+    final novButtonSize = tester.getSize(calendarButton);
+    final novCalendarRect = tester.getRect(calendarIcon);
+    final novChevronRect = tester.getRect(chevronIcon);
+    expect(novCalendarRect.size, const Size(20, 20));
+    expect(novChevronRect.size, const Size(20, 20));
+
+    for (final (keyName, date, expectedText) in [
+      ('hdr_jan', DateTime(2026, 1, 1), 'Čt 1. ledna'),
+      ('hdr_dec', DateTime(2025, 12, 31), 'St 31. prosince'),
+      ('hdr_oct', DateTime(2026, 10, 25), 'Ne 25. října'),
+      ('hdr_nov_short', DateTime(2025, 11, 1), 'So 1. listopadu'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(keyName),
+          theme: AppTheme.light(),
+          home: DiaryMainScreen(
+            userDatabase: fakeDb,
+            foodDatabase: fakeFoodDb,
+            foodSearchService: fakeSearch,
+            diaryEntryService: fakeDiaryService,
+            initialDate: date,
+            currentDateProvider: () => fixedToday,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(expectedText), findsOneWidget);
+      expect(tester.getSize(calendarButton), novButtonSize);
+      expect(tester.getRect(calendarIcon).size, novCalendarRect.size);
+      expect(tester.getRect(chevronIcon).size, novChevronRect.size);
+    }
+
+    // 2. When text fits without hitting Ahem monospace overflow (wide enough to match Roboto width),
+    // rendered text height stays completely identical across short & long Czech dates.
+    setPhoneSurface(tester, size: const Size(520, 915));
+    double? baselineTextHeight;
+    for (final (keyName, date, expectedText) in [
+      ('wide_nov_long', DateTime(2025, 11, 30), 'Ne 30. listopadu'),
+      ('wide_jan', DateTime(2026, 1, 1), 'Čt 1. ledna'),
+      ('wide_dec', DateTime(2025, 12, 31), 'St 31. prosince'),
+      ('wide_oct', DateTime(2026, 10, 25), 'Ne 25. října'),
+      ('wide_nov_short', DateTime(2025, 11, 1), 'So 1. listopadu'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(keyName),
+          theme: AppTheme.light(),
+          home: DiaryMainScreen(
+            userDatabase: fakeDb,
+            foodDatabase: fakeFoodDb,
+            foodSearchService: fakeSearch,
+            diaryEntryService: fakeDiaryService,
+            initialDate: date,
+            currentDateProvider: () => fixedToday,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final textHeight = tester.getRect(find.text(expectedText)).height;
+      baselineTextHeight ??= textHeight;
+      expect(textHeight, closeTo(baselineTextHeight, 0.1));
+    }
+  });
 }
