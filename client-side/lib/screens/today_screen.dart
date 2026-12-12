@@ -97,6 +97,26 @@ class _TodayScreenState extends State<TodayScreen> {
     }
   }
 
+  Future<void> _onAddCustomFoodPressed() async {
+    final savedEntry = await DiaryActionFlows.addCustomFood(
+      context: context,
+      date: _effectiveDate,
+      userDatabase: widget.userDatabase,
+      foodSearchService: widget.foodSearchService,
+      diaryEntryService: widget.diaryEntryService,
+    );
+
+    if (!mounted) return;
+    await _loadDailyData();
+
+    if (savedEntry != null && mounted) {
+      setState(() {
+        _currentCardPage = 0;
+      });
+      showSavedNotification(context, 'Jídlo bylo zapsáno do deníku.');
+    }
+  }
+
   Future<void> _onAddActivityPressed() async {
     final result = await DiaryActionFlows.addActivity(
       context: context,
@@ -159,6 +179,10 @@ class _TodayScreenState extends State<TodayScreen> {
                 DiaryActionFlows.drinkButton(onTap: _onAddDrinkPressed),
                 const SizedBox(height: AppSpacing.itemGap),
                 DiaryActionFlows.foodButton(onTap: _onAddFoodPressed),
+                const SizedBox(height: AppSpacing.itemGap),
+                DiaryActionFlows.customFoodButton(
+                  onTap: _onAddCustomFoodPressed,
+                ),
                 const SizedBox(height: AppSpacing.itemGap),
                 DiaryActionFlows.activityButton(onTap: _onAddActivityPressed),
               ],

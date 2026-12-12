@@ -132,6 +132,73 @@ void main() {
         throwsA(isA<CustomFoodValidationException>()),
       );
     });
+
+    test('energie nesmí přesáhnout 10 000 kcal a součet živin nesmí přesáhnout 100 g',
+        () async {
+      // 10 000 kcal succeeds; > 10 000 throws.
+      final maxKcalValid = CustomFood(
+        name: 'Max kcal',
+        kcalPer100: 10000,
+        fatG: 100,
+      );
+      expect(
+        await UserDatabase.instance.insertCustomFood(maxKcalValid),
+        greaterThan(0),
+      );
+
+      final tooManyKcal = CustomFood(
+        name: 'Moc kcal',
+        kcalPer100: 10000.1,
+        fatG: 100,
+      );
+      expect(
+        () => UserDatabase.instance.insertCustomFood(tooManyKcal),
+        throwsA(isA<CustomFoodValidationException>()),
+      );
+
+      // Single nutrient > 100 g throws.
+      final singleOver100 = CustomFood(
+        name: 'Moc bílkovin',
+        kcalPer100: 400,
+        proteinG: 100.1,
+      );
+      expect(
+        () => UserDatabase.instance.insertCustomFood(singleOver100),
+        throwsA(isA<CustomFoodValidationException>()),
+      );
+
+      // Combined non-overlapping nutrients == 100 g (even with sugars/sat fat) succeeds.
+      final exact100 = CustomFood(
+        name: 'Přesně 100',
+        kcalPer100: 500,
+        proteinG: 20,
+        carbsG: 50,
+        sugarsG: 40,
+        fatG: 20,
+        saturatedFatG: 15,
+        fibersG: 8,
+        saltG: 2,
+      );
+      expect(
+        await UserDatabase.instance.insertCustomFood(exact100),
+        greaterThan(0),
+      );
+
+      // Combined non-overlapping nutrients > 100 g throws.
+      final combinedOver100 = CustomFood(
+        name: 'Přes 100 g',
+        kcalPer100: 500,
+        proteinG: 40,
+        carbsG: 30,
+        fatG: 25,
+        fibersG: 5,
+        saltG: 1,
+      );
+      expect(
+        () => UserDatabase.instance.insertCustomFood(combinedOver100),
+        throwsA(isA<CustomFoodValidationException>()),
+      );
+    });
   });
 
   group('CustomFood CRUD, vyhledávání, jídelníček a recepty (AC)', () {
@@ -437,6 +504,90 @@ void main() {
         ),
       );
       expect(carbsField.focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets(
+        'blokuje energii nad 10 000 kcal, jednotlivé živiny nad 100 g i jejich součet nad 100 g',
+        (tester) async {
+      _configurePhoneViewport(tester);
+      await tester.runAsync(_resetDatabase);
+      addTearDown(() => tester.runAsync(() => UserDatabase.instance.close()));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: CustomFoodScreen(userDatabase: UserDatabase.instance),
+        ),
+      );
+      await _pumpDb(tester);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_food_name_field')),
+        'Test limit',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '10001',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_protein_field')),
+        '101',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_carbs_field')),
+        '0',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_fat_field')),
+        '0',
+      );
+
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await tester.pump();
+      expect(find.text('Max. 10 000 kcal'), findsOneWidget);
+      expect(find.text('Max. 100 g'), findsOneWidget);
+
+      // Fix individual fields to <= 10 000 kcal and <= 100 g, but combined total = 105 g > 100 g.
+      await tester.enterText(
+        find.byKey(const Key('custom_food_kcal_field')),
+        '10000',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_protein_field')),
+        '40',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_carbs_field')),
+        '40',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_food_fat_field')),
+        '25',
+      );
+
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await _pumpDb(tester);
+      expect(
+        find.text(
+          'Součet živin (bílkoviny, sacharidy, tuky, vláknina, sůl) nesmí být vyšší než 100 g.',
+        ),
+        findsOneWidget,
+      );
+      final beforeFix =
+          await tester.runAsync(() => UserDatabase.instance.getAllCustomFoods());
+      expect(beforeFix, isEmpty);
+
+      // Lower fat to 20 -> total 100 g -> saves successfully.
+      await tester.enterText(
+        find.byKey(const Key('custom_food_fat_field')),
+        '20',
+      );
+      await tester.tap(find.byKey(const Key('custom_food_save_button')));
+      await _pumpDb(tester);
+      final afterFix =
+          await tester.runAsync(() => UserDatabase.instance.getAllCustomFoods());
+      expect(afterFix!.length, 1);
+      expect(afterFix.first.kcalPer100, 10000);
     });
   });
 }

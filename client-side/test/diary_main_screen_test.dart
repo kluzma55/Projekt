@@ -700,6 +700,17 @@ void main() {
     expect(find.text('Pitný režim'), findsOneWidget);
     expect(find.text('Zapsat jídlo'), findsOneWidget);
     expect(find.text('Vytvořit jídlo'), findsOneWidget);
+    final customFoodPill = tester.widget<AppCompactActionPill>(
+      find.ancestor(
+        of: find.text('Vytvořit jídlo'),
+        matching: find.byType(AppCompactActionPill),
+      ),
+    );
+    expect(customFoodPill.backgroundColor, AppColors.customFoodSoftRose);
+    expect(
+      customFoodPill.borderColor,
+      AppColors.macroProtein.withValues(alpha: 0.45),
+    );
     expect(find.text('±'), findsNothing);
     expect(find.text('Zapsat aktivitu'), findsNothing);
     expect(find.text('Zapsat aktivity'), findsNothing);

@@ -102,6 +102,10 @@ abstract class AppColors {
   /// Used in [TodayScreen] and [DiaryMainScreen].
   static const foodSoftGreen = Color(0xFFE0E8D7);
 
+  /// Soft dusty rose fill for the "Vytvořit jídlo" action button icon badge
+  /// and compact pill. Used in [TodayScreen] and [DiaryMainScreen].
+  static const customFoodSoftRose = Color(0xFFF3E2E1);
+
   /// Tinted sage header fill for collapsible diary category cards.
   /// Used in [DiaryCollapsibleSectionCard] on [DiaryMainScreen].
   static const sectionHeaderBg = Color(0xFFDCE5CE);

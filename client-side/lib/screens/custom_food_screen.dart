@@ -428,6 +428,9 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
     if (value < 0) {
       return '$label nesmí být záporná';
     }
+    if (value > CustomFood.maxNutrientsPer100G) {
+      return 'Max. 100 g';
+    }
     if (parentRaw != null && parentLabel != null) {
       final parentVal = CustomFood.parseNullableNumber(parentRaw) ?? 0.0;
       if (parentVal >= 0 && value > parentVal) {
@@ -637,6 +640,9 @@ class _CustomFoodScreenState extends State<CustomFoodScreen> {
                     }
                     if (val < 0) {
                       return 'Energie nesmí být záporná';
+                    }
+                    if (val > CustomFood.maxKcalPer100) {
+                      return 'Max. 10 000 kcal';
                     }
                     return null;
                   },

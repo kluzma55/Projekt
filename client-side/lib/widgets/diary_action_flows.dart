@@ -235,13 +235,16 @@ abstract class DiaryActionFlows {
     );
   }
 
-  /// Builds the "Vlastní potravina" action button matching the diary mockup.
-  static Widget customFoodButton({required VoidCallback? onTap}) {
+  /// Builds the "Vytvořit vlastní jídlo" action button matching [TodayScreen].
+  static Widget customFoodButton({
+    required VoidCallback? onTap,
+    String label = 'Vytvořit vlastní jídlo',
+  }) {
     return AppActionRowButton(
       icon: Icons.soup_kitchen,
-      iconBgColor: AppColors.activitySoftAmber,
-      accentColor: AppColors.activityAmber,
-      label: 'Vlastní potravina',
+      iconBgColor: AppColors.customFoodSoftRose,
+      accentColor: AppColors.macroProtein,
+      label: label,
       onTap: onTap,
     );
   }
@@ -270,8 +273,8 @@ abstract class DiaryActionFlows {
   static Widget compactCustomFoodButton({required VoidCallback? onTap}) {
     return AppCompactActionPill(
       label: 'Vytvořit jídlo',
-      backgroundColor: AppColors.activitySoftAmber,
-      borderColor: AppColors.activityAmber.withValues(alpha: 0.45),
+      backgroundColor: AppColors.customFoodSoftRose,
+      borderColor: AppColors.macroProtein.withValues(alpha: 0.45),
       onTap: onTap,
     );
   }

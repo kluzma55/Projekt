@@ -5,11 +5,14 @@ import 'package:calculate/database/user_database.dart';
 import 'package:calculate/models/in_memory/food_search_result.dart';
 import 'package:calculate/models/tables/activity.dart';
 import 'package:calculate/models/tables/activity_log.dart';
+import 'package:calculate/models/tables/custom_food.dart';
 import 'package:calculate/models/tables/diary_entry.dart';
 import 'package:calculate/models/tables/user_profile.dart';
+import 'package:calculate/screens/custom_items_screen.dart';
 import 'package:calculate/screens/today_screen.dart';
 import 'package:calculate/services/diary_entry_service.dart';
 import 'package:calculate/services/food_search_service.dart';
+import 'package:calculate/widgets/action_row_button.dart';
 import 'package:calculate/widgets/app_colors.dart';
 import 'package:calculate/widgets/daily_progress_rings.dart';
 import 'package:calculate/widgets/daily_summary_card.dart';
@@ -23,6 +26,7 @@ class _FakeUserDatabase implements UserDatabase {
     Activity(id: 1, name: 'Běh', kcalPerHourPerKg: 10.0, hasDistance: true),
   ];
   final List<ActivityLog> activityLogs = [];
+  final List<CustomFood> customFoods = [];
 
   @override
   Future<double> adjustPureWater({
@@ -73,6 +77,14 @@ class _FakeUserDatabase implements UserDatabase {
   }
 
   @override
+  Future<int> insertCustomFood(CustomFood food) async {
+    food.validate();
+    final id = customFoods.length + 1;
+    customFoods.add(food.copyWith(id: id));
+    return id;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -95,6 +107,9 @@ class _FakeFoodSearchService extends FoodSearchService {
 class _FakeDiaryEntryService extends DiaryEntryService {
   final _FakeUserDatabase fakeDb;
   _FakeDiaryEntryService(this.fakeDb);
+
+  @override
+  UserDatabase get userDatabase => fakeDb;
 
   @override
   Future<DiaryEntryValidationResult> saveEntry({
@@ -1409,5 +1424,83 @@ void main() {
       expect(intakeAlphas, hasLength(3));
       expect(expAlphas, intakeAlphas);
     });
+  });
+
+  testWidgets(
+      'TodayScreen displays Vytvořit jídlo button in dusty rose AppActionRowButton style and routes to Potravina page',
+      (WidgetTester tester) async {
+    setPhoneSurface(tester);
+    final fakeDiary = _FakeDiaryEntryService(fakeDb);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayScreen(
+          userDatabase: fakeDb,
+          selectedDate: testDate,
+          diaryEntryService: fakeDiary,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final actionButtons = find.byType(AppActionRowButton);
+    expect(actionButtons, findsNWidgets(4));
+
+    final customFoodBtnFinder = find.ancestor(
+      of: find.text('Vytvořit vlastní jídlo'),
+      matching: find.byType(AppActionRowButton),
+    );
+    final customFoodBtn = tester.widget<AppActionRowButton>(customFoodBtnFinder);
+    expect(customFoodBtn.icon, Icons.soup_kitchen);
+    expect(customFoodBtn.iconBgColor, AppColors.customFoodSoftRose);
+    expect(customFoodBtn.accentColor, AppColors.macroProtein);
+    expect(customFoodBtn.trailingIcon, Icons.add);
+
+    // Same vertical height as other action row buttons on Dnes.
+    final drinkSize = tester.getSize(actionButtons.at(0));
+    final customFoodSize = tester.getSize(customFoodBtnFinder);
+    expect(customFoodSize, drinkSize);
+
+    // Tapping Vytvořit vlastní jídlo opens CustomItemsScreen on the Potravina tab and logs back to Dnes.
+    await tester.tap(customFoodBtnFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CustomItemsScreen), findsOneWidget);
+    expect(find.text('Vlastní potravina'), findsOneWidget);
+    expect(find.byKey(const Key('custom_food_name_field')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('custom_food_name_field')),
+      'Tvarohová pěna',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_kcal_field')),
+      '140',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_protein_field')),
+      '15',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_carbs_field')),
+      '8',
+    );
+    await tester.enterText(
+      find.byKey(const Key('custom_food_fat_field')),
+      '4',
+    );
+    await tester.tap(find.byKey(const Key('custom_food_save_and_log_button')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '100');
+    await tester.pump();
+    await tester.tap(find.text('Zapsat do deníku'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TodayScreen), findsOneWidget);
+    expect(fakeDb.customFoods.length, 1);
+    expect(fakeDb.diaryEntries.length, 1);
+    expect(fakeDb.diaryEntries.first.foodName, 'Tvarohová pěna');
+    expect(find.text('Jídlo bylo zapsáno do deníku.'), findsOneWidget);
   });
 }

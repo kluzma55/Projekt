@@ -52,10 +52,18 @@ class AppActionRowButton extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(
-                  label,
-                  style: AppTextStyles.actionButtonLabel.copyWith(
-                    color: AppColors.darkGreen,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: AppTextStyles.actionButtonLabel.copyWith(
+                        color: AppColors.darkGreen,
+                      ),
+                    ),
                   ),
                 ),
               ),
