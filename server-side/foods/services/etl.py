@@ -9,7 +9,6 @@ import re
 from django.db import transaction
 from django.db.models import Count, Q
 from django.conf import settings
-from django.db import transaction
 from foods.models import Food
 
 NUTRITION_FIELDS = (
@@ -23,11 +22,39 @@ NUTRITION_FIELDS = (
     "salt_g",
 )
 
-TRACKED_FIELDS = ("name", "ean", *NUTRITION_FIELDS)
+TRACKED_FIELDS = ("name", "ean", "unit", *NUTRITION_FIELDS)
 
 DEFAULT_OFF_SEARCH_URL = "https://cz.openfoodfacts.org/api/v2/search"
 DEFAULT_OFF_DUMP_URL = "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz"
 
+LIQUID_UNITS = {"ml", "cl", "dl", "l", "fl oz", "fl. oz", "fl.oz"}
+SOLID_UNITS = {"g", "kg", "mg", "oz", "lb"}
+
+QUANTITY_LIQUID_RE = re.compile(r"(?:^|[\s\d.,x×])(ml|cl|dl|l)\b", re.IGNORECASE)
+QUANTITY_SOLID_RE = re.compile(r"(?:^|[\s\d.,x×])(mg|g|kg)\b", re.IGNORECASE)
+
+BEVERAGE_CATEGORY_KEYWORDS = (
+    "beverages",
+    "waters",
+    "milks",
+    "juices",
+    "nectars",
+    "sodas",
+    "beers",
+    "wines",
+    "teas",
+    "coffees",
+    "energy-drinks",
+    "plant-milks",
+    "smoothies",
+    "syrups",
+    "napoje",
+    "vody",
+    "mleka",
+    "dzusy",
+    "piva",
+    "vina",
+)
 
 KJ_TO_KCAL = Decimal("4.184")
 MAX_KCAL = Decimal("9999.99")
@@ -149,6 +176,27 @@ def _extract_energy_kcal(
 
     return None
 
+def detect_unit(raw: dict) -> str:
+    """Determines whether nutritional values per 100 are in 'ml' (liquids) or 'g' (solids)."""
+    qty_unit = str(raw.get("product_quantity_unit") or raw.get("quantity_unit") or "").strip().lower()
+    if qty_unit in LIQUID_UNITS:
+        return Food.UNIT_ML
+    if qty_unit in SOLID_UNITS:
+        return Food.UNIT_G
+
+    quantity_str = str(raw.get("quantity") or "").strip()
+    if quantity_str:
+        if QUANTITY_LIQUID_RE.search(quantity_str):
+            return Food.UNIT_ML
+        if QUANTITY_SOLID_RE.search(quantity_str):
+            return Food.UNIT_G
+
+    for tag in raw.get("categories_tags") or []:
+        tag_lower = str(tag).lower()
+        if any(kw in tag_lower for kw in BEVERAGE_CATEGORY_KEYWORDS):
+            return Food.UNIT_ML
+
+    return Food.UNIT_G
 
 def normalize_openfoodfacts_item(raw: dict) -> dict | None:
     """
@@ -197,6 +245,7 @@ def normalize_openfoodfacts_item(raw: dict) -> dict | None:
     return {
         "ean": ean,
         "name": name[:255],
+        "unit": detect_unit(raw),
         "kcal_per_100": kcal,
         "protein_g": protein,
         "carbs_g": carbs,
@@ -216,7 +265,10 @@ def fetch_products_from_api(page: int = 1, page_size: int = 100, max_retries: in
         "page": page,
         "page_size": page_size,
         "sort_by": "last_modified_t",
-        "fields": "code,product_name,product_name_cs,product_name_sk,product_name_en,nutriments,image_front_small_url,image_url",
+        "fields": "code,product_name,product_name_cs,product_name_sk,product_name_en,"
+            "generic_name_cs,ingredients_text_cs,quantity,product_quantity_unit,"
+            "categories_tags,countries_tags,countries,lang,lc,nutriments,"
+            "image_front_small_url,image_url",
     }
     headers = {
         "User-Agent": "KalorickaKalkulacka-StudentProject/1.0 (contact: lukas.zvonicek.s01@osu.cz)",
@@ -363,19 +415,96 @@ def run_full_food_etl(
 
     return stats
 
-CZECH_COUNTRY_TAGS = {"en:czech-republic", "en:czechia"}
+CZECH_COUNTRY_TAGS = {
+    "en:czech-republic",
+    "en:czechia",
+    "cs:cesko",
+    "cs:ceska-republika",
+    "sk:cesko",
+    "sk:ceska-republika",
+    "de:tschechien",
+    "fr:republique-tcheque",}
+
+CZECH_COUNTRY_SUFFIXES = (
+    ":czech-republic",
+    ":czechia",
+    ":cesko",
+    ":ceska-republika",
+)
+
+# Znaky ř, ů, ě se nevyskytují ve slovenštině ani polštině – spolehlivě identifikují český text
+CZECH_SPECIFIC_CHARS = frozenset("řůěŘŮĚ")
+
+# Rychlý řetězcový předfiltr pro hrubé vyřazení ~98 % zahraničních řádků před json.loads()
+DUMP_PREFILTER_TOKENS = (
+    "czech",
+    "cesk",
+    "česk",
+    "česko",
+    "\\u010desk",
+    "\\u010cesk",
+    "\\u0158",
+    "\\u0159",
+    "\\u016e",
+    "\\u016f",
+    "\\u011a",
+    "\\u011b",
+    "tschechien",
+    "republique-tcheque",
+    "product_name_cs",
+    "generic_name_cs",
+    "ingredients_text_cs",
+    '"lang":"cs"',
+    '"lang": "cs"',
+    '"lc":"cs"',
+    '"lc": "cs"',
+    "859",
+)
+
+def _line_might_be_czech(line: str) -> bool:
+    """Fast pre-check before JSON parsing so valid Czech records are never dropped early."""
+    lowered = line.lower()
+    if any(token in lowered for token in DUMP_PREFILTER_TOKENS):
+        return True
+    return any(ch in line for ch in CZECH_SPECIFIC_CHARS)
 
 
 def is_czech_product(raw: dict) -> bool:
     """Returns True if the product is sold in CZ or has a Czech name/EAN."""
-    countries = raw.get("countries_tags") or []
-    if any(tag in CZECH_COUNTRY_TAGS for tag in countries):
+    # 1. Tagy zemí (countries_tags i countries_hierarchy)
+    for field in ("countries_tags", "countries_hierarchy"):
+        for tag in raw.get(field) or []:
+            tag_lower = str(tag).strip().lower()
+            if tag_lower in CZECH_COUNTRY_TAGS or tag_lower.endswith(CZECH_COUNTRY_SUFFIXES):
+                return True
+
+    # 2. Volný text v poli countries
+    countries_text = str(raw.get("countries") or "").lower()
+    if any(kw in countries_text for kw in ("czech", "česko", "cesko", "česká", "ceska")):
         return True
 
-    if raw.get("product_name_cs"):
+    # 3. Lokalizovaná česká pole
+    if any(
+        str(raw.get(f) or "").strip()
+        for f in ("product_name_cs", "generic_name_cs", "ingredients_text_cs")
+    ):
         return True
 
-    code = str(raw.get("code") or "").strip()
+    # 4. Jazyk záznamu nastavený na češtinu
+    if str(raw.get("lang") or "").strip().lower() == "cs":
+        return True
+    if str(raw.get("lc") or "").strip().lower() == "cs":
+        return True
+
+    # 5. Specificky česká diakritika (ř, ů, ě) v názvu produktu
+    primary_name = str(raw.get("product_name") or raw.get("generic_name") or "")
+    if any(ch in primary_name for ch in CZECH_SPECIFIC_CHARS):
+        return True
+
+    # 6. Český EAN prefix 859 (včetně 14místného GTIN-14 s úvodní nulou)
+    code = str(raw.get("code") or raw.get("ean") or "").strip()
+    if len(code) == 14 and code.startswith("0"):
+        code = code[1:]
     return code.startswith("859")
 
 
@@ -431,8 +560,7 @@ def run_dump_food_etl(
     try:
         with gzip.open(file_path, "rt", encoding="utf-8") as f:
             for line in f:
-                # Fast text pre-filtering (skips ~99% of non-Czech lines without JSON parsing)
-                if '"en:czech' not in line and '"product_name_cs"' not in line and '859' not in line:
+                if not _line_might_be_czech(line):
                     continue
 
                 line = line.strip()
@@ -442,9 +570,10 @@ def run_dump_food_etl(
                 try:
                     raw = json.loads(line)
                 except json.JSONDecodeError:
+                    stats["invalid"] += 1
                     continue
 
-                if not is_czech_product(raw):
+                if not isinstance(raw, dict) or not is_czech_product(raw):
                     continue
 
                 batch.append(raw)
@@ -457,6 +586,7 @@ def run_dump_food_etl(
 
         if batch:
             _process_batch(batch, existing_by_ean, stats)
+            batch.clear()
             batch_num += 1
             if on_progress:
                 on_progress(batch_num, stats)

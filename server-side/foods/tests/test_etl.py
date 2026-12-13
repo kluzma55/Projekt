@@ -251,6 +251,62 @@ class FoodEtlPipelineTests(TestCase):
         self.assertEqual(update_log.old_values["kcal_per_100"], "100.00")
         self.assertEqual(update_log.new_values["kcal_per_100"], "115.00")
 
+    def test_unit_detection_and_expanded_czech_filter(self):
+        # 1. Tekutina podle product_quantity_unit ('ml')
+        milk = normalize_openfoodfacts_item({
+            "code": "8594001234567",
+            "product_name_cs": "Mléko polotučné",
+            "product_quantity_unit": "ml",
+            "quantity": "1000 ml",
+            "nutriments": {"energy-kcal_100g": 47},
+        })
+        self.assertIsNotNone(milk)
+        self.assertEqual(milk["unit"], Food.UNIT_ML)
+
+        # 2. Tekutina podle textového quantity ('1,5 l')
+        water = normalize_openfoodfacts_item({
+            "code": "8594001234574",
+            "product_name": "Pramenitá voda",
+            "quantity": "1,5 l",
+            "nutriments": {"energy-kcal_100g": 0},
+        })
+        self.assertIsNotNone(water)
+        self.assertEqual(water["unit"], Food.UNIT_ML)
+
+        # 3. Tekutina podle kategorie nápojů bez vyplněného quantity
+        juice = normalize_openfoodfacts_item({
+            "code": "8594001234581",
+            "product_name": "Pomerančový džus",
+            "categories_tags": ["en:beverages", "en:juices-and-nectars"],
+            "nutriments": {"energy-kcal_100g": 45},
+        })
+        self.assertIsNotNone(juice)
+        self.assertEqual(juice["unit"], Food.UNIT_ML)
+
+        # 4. Pevná potravina ('g')
+        bread = normalize_openfoodfacts_item({
+            "code": "8594001234598",
+            "product_name": "Chléb konzumní",
+            "quantity": "500 g",
+            "nutriments": {"energy-kcal_100g": 245},
+        })
+        self.assertIsNotNone(bread)
+        self.assertEqual(bread["unit"], Food.UNIT_G)
+
+        # 5. Rozšířená detekce českých produktů
+        self.assertTrue(is_czech_product({"code": "4001234567890", "countries_tags": ["cs:cesko"]}))
+        self.assertTrue(is_czech_product({"code": "4001234567890", "lang": "cs", "product_name": "Jogurt"}))
+        self.assertTrue(is_czech_product({"code": "4001234567890", "product_name": "Kuřecí řízek"}))
+        self.assertTrue(is_czech_product({"code": "08594001234567", "product_name": "GTIN-14 CZ"}))
+
+        # 6. Slovenský ani německý produkt bez vazby na ČR neprojde
+        self.assertFalse(is_czech_product({
+            "code": "8584001234567",
+            "lang": "sk",
+            "countries_tags": ["en:slovakia"],
+            "product_name": "Slovenský syr",
+        }))
+
 
 class FoodAdminAndCommandTests(TestCase):
     """Tests for the admin ETL button and import_foods management command."""
@@ -470,3 +526,4 @@ class FoodDumpEtlAndQualityTests(TestCase):
 
         self.assertIn("Import dokončen | vytvořeno: 1", output)
         self.assertIn("Kontrola kvality DB | aktivních položek: 1, duplicitní EAN: 0", output)
+
