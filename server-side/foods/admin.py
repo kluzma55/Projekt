@@ -21,13 +21,20 @@ class DbVersionAdmin(admin.ModelAdmin):
 
 @admin.register(Food)
 class FoodAdmin(admin.ModelAdmin):
-    list_display = ('name', 'ean', 'kcal_per_100', 'is_active', 'updated_in_version')
+    list_display = ('name', 'ean', 'kcal_per_100', 'source', 'is_locked', 'is_active', 'updated_in_version')
     search_fields = ('name', 'ean')
-    list_filter = ('is_active', 'updated_in_version')
-    # Version FK fields must not be editable directly in the admin form.
+    list_filter = ('source', 'is_locked', 'is_active', 'updated_in_version')
     readonly_fields = ('updated_in_version', 'created_in_version')
     change_list_template = 'admin/foods/food/change_list.html'
     actions = ['soft_delete_foods', 'hard_delete_with_warning']
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.source = Food.SOURCE_MANUAL
+            obj.is_locked = True
+        elif set(form.changed_data) - {'is_locked', 'is_active'}:
+            obj.is_locked = True
+        super().save_model(request, obj, form, change)
 
     @admin.action(description="Soft-delete (Skrýt vybrané potraviny)")
     def soft_delete_foods(self, request, queryset):
