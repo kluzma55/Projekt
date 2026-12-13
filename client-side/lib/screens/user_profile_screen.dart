@@ -403,7 +403,14 @@ Widget _buildGuestAccountCard() {
                     borderRadius: BorderRadius.circular(AppRadii.button),
                   ),
                 ),
-                child: const Text('Registrovat se'),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Registrovat se',
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
               ),
               OutlinedButton(
                 onPressed: () => _showPlaceholder('Přihlášení'),
@@ -416,7 +423,14 @@ Widget _buildGuestAccountCard() {
                     borderRadius: BorderRadius.circular(AppRadii.button),
                   ),
                 ),
-                child: const Text('Přihlásit se'),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Přihlásit se',
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
               ),
             ],
           ),
