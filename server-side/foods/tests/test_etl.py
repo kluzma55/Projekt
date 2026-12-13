@@ -81,16 +81,85 @@ class FoodEtlPipelineTests(TestCase):
 
         self.assertIsNone(normalize_openfoodfacts_item({**valid_raw, "code": "ABC-123"}))
 
-        self.assertIsNone(
-            normalize_openfoodfacts_item(
-                {"code": "8594001234567", "product_name": "Test", "nutriments": {"proteins_100g": 10}}
-            )
+        rescued_from_protein = normalize_openfoodfacts_item(
+            {"code": "8594001234567", "product_name": "Test", "nutriments": {"proteins_100g": 10}}
         )
+        self.assertIsNotNone(rescued_from_protein)
+        self.assertEqual(rescued_from_protein["kcal_per_100"], Decimal("40.00"))
 
         bad_nutriments = dict(valid_raw["nutriments"], fat_100g=-5)
         normalized_with_bad_opt = normalize_openfoodfacts_item({**valid_raw, "nutriments": bad_nutriments})
         self.assertIsNotNone(normalized_with_bad_opt)
         self.assertEqual(normalized_with_bad_opt["fat_g"], Decimal("0.00"))
+
+    def test_extended_energy_extraction_and_macro_fallback(self):
+        # 1. Fallback z energy-kcal_value a *_value makroživin
+        from_value_fields = normalize_openfoodfacts_item({
+            "code": "8594001234567",
+            "product_name_cs": "Jogurt řecký",
+            "nutriments": {
+                "energy-kcal_value": "112,5",
+                "proteins_value": "8.5",
+                "carbohydrates_value": "4.0",
+                "fat_value": "7.0",
+            },
+        })
+        self.assertIsNotNone(from_value_fields)
+        self.assertEqual(from_value_fields["kcal_per_100"], Decimal("112.50"))
+        self.assertEqual(from_value_fields["protein_g"], Decimal("8.50"))
+
+        # 2. Převod z energy_value v kJ (včetně řetězce s jednotkou)
+        from_kj_value = normalize_openfoodfacts_item({
+            "code": "8594001234567",
+            "product_name_cs": "Kefír",
+            "nutriments": {
+                "energy_value": "209.2 kJ",
+                "energy_unit": "kJ",
+            },
+        })
+        self.assertIsNotNone(from_kj_value)
+        self.assertEqual(from_kj_value["kcal_per_100"], Decimal("50.00"))
+
+        # 3. Chybná 0 kcal v OFF při vyplněném energy-kj_100g
+        zero_kcal_with_kj = normalize_openfoodfacts_item({
+            "code": "8594001234567",
+            "product_name_cs": "Sýr Eidam",
+            "nutriments": {
+                "energy-kcal_100g": 0,
+                "energy-kj_100g": 1255.2,
+            },
+        })
+        self.assertIsNotNone(zero_kcal_with_kj)
+        self.assertEqual(zero_kcal_with_kj["kcal_per_100"], Decimal("300.00"))
+
+        # 4. Dopočet z makroživin (Atwaterův vzorec: 4*10 + 4*20 + 9*5 = 165 kcal)
+        from_macros = normalize_openfoodfacts_item({
+            "code": "8594001234567",
+            "product_name_cs": "Těstoviny bez uvedených kalorií",
+            "nutriments": {
+                "proteins_100g": 10,
+                "carbohydrates_100g": 20,
+                "fat_100g": 5,
+            },
+        })
+        self.assertIsNotNone(from_macros)
+        self.assertEqual(from_macros["kcal_per_100"], Decimal("165.00"))
+
+        # 5. Zahození při prázdných živinách nebo nereálném součtu maker (> 100 g)
+        self.assertIsNone(
+            normalize_openfoodfacts_item({
+                "code": "8594001234567",
+                "product_name_cs": "Prázdný záznam",
+                "nutriments": {},
+            })
+        )
+        self.assertIsNone(
+            normalize_openfoodfacts_item({
+                "code": "8594001234567",
+                "product_name_cs": "Chybné makra",
+                "nutriments": {"proteins_100g": 60, "carbohydrates_100g": 55},
+            })
+        )
 
     @patch("foods.services.etl.requests.get")
     def test_etl_creates_food_and_skips_identical_on_rerun(self, mock_get):

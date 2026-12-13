@@ -5,6 +5,7 @@ import gzip
 import json
 import os
 import tempfile
+import re
 from django.db import transaction
 from django.db.models import Count, Q
 from django.conf import settings
@@ -28,13 +29,23 @@ DEFAULT_OFF_SEARCH_URL = "https://cz.openfoodfacts.org/api/v2/search"
 DEFAULT_OFF_DUMP_URL = "https://static.openfoodfacts.org/data/openfoodfacts-products.jsonl.gz"
 
 
+KJ_TO_KCAL = Decimal("4.184")
+MAX_KCAL = Decimal("9999.99")
+MAX_KJ = Decimal("41840.00")
+
+_UNIT_SUFFIX_RE = re.compile(r"\s*(kcal|kj|g|mg)\s*$", re.IGNORECASE)
+
+
 def _parse_decimal(value, *, max_val: Decimal, default: Decimal | None = None) -> Decimal | None:
     if value is None or value == "":
         return default
+
+    cleaned = _UNIT_SUFFIX_RE.sub("", str(value)).replace(",", ".").replace(" ", "").strip()
+    if not cleaned:
+        return default
+
     try:
-        dec = Decimal(str(value).replace(",", ".").strip()).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
+        dec = Decimal(cleaned).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, ValueError):
         return default
 
@@ -43,17 +54,107 @@ def _parse_decimal(value, *, max_val: Decimal, default: Decimal | None = None) -
     return dec
 
 
-def _parse_optional_nutrient(value) -> Decimal:
-    """Returns nutrient value in g/100g, or 0.00 if missing or out of range."""
-    parsed = _parse_decimal(value, max_val=Decimal("100.00"), default=Decimal("0.00"))
+def _get_nutrient_raw(nutriments: dict, base_key: str):
+    """Vrátí první dostupnou hodnotu živiny z OFF (100g -> value -> holý klíč)."""
+    for key in (f"{base_key}_100g", f"{base_key}_value", base_key):
+        val = nutriments.get(key)
+        if val is not None and val != "":
+            return val
+    return None
+
+
+def _parse_optional_nutrient(nutriments: dict, base_key: str) -> Decimal:
+    """Vrátí hodnotu živiny v g/100g, nebo 0.00 pokud chybí či je mimo rozsah."""
+    raw_val = _get_nutrient_raw(nutriments, base_key)
+    parsed = _parse_decimal(raw_val, max_val=Decimal("100.00"), default=Decimal("0.00"))
     return parsed if parsed is not None else Decimal("0.00")
+
+
+def _kj_to_kcal(kj_val: Decimal) -> Decimal | None:
+    kcal = (kj_val / KJ_TO_KCAL).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return kcal if kcal <= MAX_KCAL else None
+
+
+def _parse_energy_field(raw_val, unit_raw, *, default_unit: str) -> Decimal | None:
+    """Převede hodnotu energetického pole na kcal podle uvedené nebo výchozí jednotky."""
+    if raw_val is None or raw_val == "":
+        return None
+
+    unit = str(unit_raw or default_unit).strip().lower()
+    if unit == "kcal":
+        return _parse_decimal(raw_val, max_val=MAX_KCAL)
+
+    kj = _parse_decimal(raw_val, max_val=MAX_KJ)
+    if kj is None:
+        return None
+    return _kj_to_kcal(kj)
+
+
+def _extract_energy_kcal(
+    nutriments: dict,
+    *,
+    protein_g: Decimal,
+    carbs_g: Decimal,
+    fat_g: Decimal,
+) -> Decimal | None:
+    """
+    Vícekrokové získání energetické hodnoty na 100 g/ml:
+    1. Přímá kcal pole (energy-kcal_100g, energy-kcal_value, energy-kcal)
+    2. Přepočet z kJ polí (energy-kj_100g, energy-kj_value, energy-kj)
+    3. Obecná pole (energy_100g, energy_value, energy) dle energy_unit
+    4. Záložní výpočet z makroživin (4*P + 4*S + 9*T)
+    """
+    kcal_candidates = (
+        ("energy-kcal_100g", nutriments.get("energy-kcal_unit")),
+        ("energy-kcal_value", nutriments.get("energy-kcal_unit")),
+        ("energy-kcal", nutriments.get("energy-kcal_unit")),
+    )
+    kj_candidates = (
+        ("energy-kj_100g", nutriments.get("energy-kj_unit")),
+        ("energy-kj_value", nutriments.get("energy-kj_unit")),
+        ("energy-kj", nutriments.get("energy-kj_unit")),
+        ("energy_100g", nutriments.get("energy_unit")),
+        ("energy_value", nutriments.get("energy_unit")),
+        ("energy", nutriments.get("energy_unit")),
+    )
+
+    kcal: Decimal | None = None
+    for key, unit in kcal_candidates:
+        parsed = _parse_energy_field(nutriments.get(key), unit, default_unit="kcal")
+        if parsed is not None:
+            kcal = parsed
+            break
+
+    # Pokud je kcal None nebo podezřelá 0.00, zkusíme najít kladnou hodnotu v kJ/energy polích
+    if kcal is None or kcal == Decimal("0.00"):
+        for key, unit in kj_candidates:
+            parsed = _parse_energy_field(nutriments.get(key), unit, default_unit="kj")
+            if parsed is not None and (kcal is None or parsed > Decimal("0.00")):
+                kcal = parsed
+                break
+
+    if kcal is not None:
+        return kcal
+
+    # Fallback: dopočet z makroživin (Atwaterův vzorec)
+    macro_sum = protein_g + carbs_g + fat_g
+    if Decimal("0.00") < macro_sum <= Decimal("100.00"):
+        estimated = (
+            protein_g * Decimal("4")
+            + carbs_g * Decimal("4")
+            + fat_g * Decimal("9")
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if estimated <= MAX_KCAL:
+            return estimated
+
+    return None
 
 
 def normalize_openfoodfacts_item(raw: dict) -> dict | None:
     """
     Cleans a single record from OpenFoodFacts.
-    Required: valid EAN (8/13 digits), name, and energy value (kcal or conversion from kJ).
-    Other attributes are optional (default 0.00 / empty string).
+    Required: valid EAN (8/13 digits), name, and energy value
+    (direct kcal, converted from kJ, or estimated from macronutrients).
     """
     ean = str(raw.get("code") or raw.get("ean") or "").strip()
     if len(ean) == 14 and ean.startswith("0"):
@@ -73,33 +174,23 @@ def normalize_openfoodfacts_item(raw: dict) -> dict | None:
 
     nutriments = raw.get("nutriments") or {}
 
-    # 1. Try kcal directly
-    kcal = _parse_decimal(nutriments.get("energy-kcal_100g"), max_val=Decimal("9999.99"))
+    # Makroživiny parsujeme před energií, aby je bylo možné použít pro fallback dopočet
+    sugars = _parse_optional_nutrient(nutriments, "sugars")
+    protein = _parse_optional_nutrient(nutriments, "proteins")
+    carbs = _parse_optional_nutrient(nutriments, "carbohydrates")
+    fat = _parse_optional_nutrient(nutriments, "fat")
+    saturated_fat = _parse_optional_nutrient(nutriments, "saturated-fat")
+    fibers = _parse_optional_nutrient(nutriments, "fiber")
+    salt = _parse_optional_nutrient(nutriments, "salt")
 
-    # 2. Fallback: conversion from kJ (very common for Czech/EU products in OFF)
-    if kcal is None:
-        energy_unit = str(nutriments.get("energy_unit") or "").lower()
-        if energy_unit == "kcal" and nutriments.get("energy_100g") is not None:
-            kcal = _parse_decimal(nutriments.get("energy_100g"), max_val=Decimal("9999.99"))
-        else:
-            kj_raw = nutriments.get("energy-kj_100g")
-            if kj_raw is None:
-                kj_raw = nutriments.get("energy_100g")
-            kj = _parse_decimal(kj_raw, max_val=Decimal("41840.00"))
-            if kj is not None:
-                kcal = (kj / Decimal("4.184")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
+    kcal = _extract_energy_kcal(
+        nutriments,
+        protein_g=protein,
+        carbs_g=carbs,
+        fat_g=fat,
+    )
     if kcal is None:
         return None
-
-    # Optional attributes (saved if within reasonable range, otherwise 0.00)
-    sugars = _parse_optional_nutrient(nutriments.get("sugars_100g"))
-    protein = _parse_optional_nutrient(nutriments.get("proteins_100g"))
-    carbs = _parse_optional_nutrient(nutriments.get("carbohydrates_100g"))
-    fat = _parse_optional_nutrient(nutriments.get("fat_100g"))
-    saturated_fat = _parse_optional_nutrient(nutriments.get("saturated-fat_100g"))
-    fibers = _parse_optional_nutrient(nutriments.get("fiber_100g"))
-    salt = _parse_optional_nutrient(nutriments.get("salt_100g"))
 
     image_url = str(raw.get("image_front_small_url") or raw.get("image_url") or "").strip()
 
