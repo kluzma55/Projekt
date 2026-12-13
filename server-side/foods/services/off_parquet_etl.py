@@ -154,6 +154,9 @@ def normalize_off_parquet_row(row: tuple[Any, ...]) -> dict[str, Any] | None:
                 TWO_PLACES, rounding=ROUND_HALF_UP
             )
 
+    if kcal is None or kcal <= 0:
+        return None
+
     if kcal > Decimal("950") or protein > Decimal("100") or carbs > Decimal("100") or fat > Decimal("100"):
         return None
 
