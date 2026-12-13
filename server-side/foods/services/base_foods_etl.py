@@ -1,4 +1,5 @@
 import csv
+import io
 import json
 import re
 import unicodedata
@@ -28,8 +29,8 @@ def normalize_base_food_name(raw_name: Any) -> str:
     """Normalizuje název suroviny (Unicode NFC, ořezání a sloučení mezer)."""
     if raw_name is None:
         return ""
-    text = unicodedata.normalize("NFC", str(raw_name))
-    return re.sub(r"\s+", " ", text).strip()
+    cleaned = unicodedata.normalize("NFC", str(raw_name)).replace("\xa0", " ")
+    return " ".join(cleaned.strip().split())
 
 
 def _parse_decimal(value: Any) -> Decimal | None:
@@ -42,7 +43,7 @@ def _parse_decimal(value: Any) -> Decimal | None:
         val = Decimal(str(value))
     else:
         raw = str(value).strip().lower()
-        if not raw or raw in {"-", "n/a", "na", "null", "none"}:
+        if not raw or raw in {"-", "–", "—", "n/a", "na", "null", "none"}:
             return None
         if raw in {"tr", "trace", "stopa", "stopy"}:
             return Decimal("0.00")
@@ -89,9 +90,11 @@ def normalize_base_food_row(raw: dict[str, Any]) -> dict[str, Any] | None:
             "name",
             "nazev",
             "název",
+            "origfdnm",
+            "origfoodname",
+            "název potraviny v češtině",
             "název potraviny",
             "nazev potraviny",
-            "origfoodname",
             "food_name",
         ),
     )
@@ -100,29 +103,44 @@ def normalize_base_food_row(raw: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     protein = _parse_decimal(
-        _first_present(raw, ("protein_per_100", "protein", "bilkoviny", "bílkoviny", "bílkoviny [g]", "prot"))
+        _first_present(
+            raw,
+            ("protein_per_100", "protein", "bilkoviny", "bílkoviny", "bílkoviny [g]", "prot [g]", "prot"),
+        )
     )
     carbs = _parse_decimal(
         _first_present(
             raw,
-            ("carbs_per_100", "carbs", "sacharidy", "sacharidy celkové [g]", "sacharidy celkove [g]", "cho"),
+            (
+                "carbs_per_100",
+                "carbs",
+                "sacharidy",
+                "sacharidy celkové [g]",
+                "sacharidy celkove [g]",
+                "cho [g]",
+                "cho",
+            ),
         )
     )
-    fat = _parse_decimal(
-        _first_present(raw, ("fat_per_100", "fat", "tuky", "tuky celkové [g]", "tuky celkove [g]", "fat_total"))
-    )
+    if carbs is None:
+        carbs = _parse_decimal(_first_present(raw, ("chot [g]", "chot")))
 
+    fat = _parse_decimal(
+        _first_present(
+            raw,
+            ("fat_per_100", "fat", "tuky", "tuky celkové [g]", "tuky celkove [g]", "fat [g]", "fat_total"),
+        )
+    )
     if protein is None or carbs is None or fat is None:
         return None
 
     kcal = _parse_decimal(
-        _first_present(raw, ("kcal_per_100", "kcal", "energy_kcal", "energie [kcal]", "enercc"))
+        _first_present(raw, ("kcal_per_100", "kcal", "energy_kcal", "energie [kcal]", "enerc [kcal]", "enercc", "enerc"))
     )
     if kcal is None:
-        kj = _parse_decimal(_first_present(raw, ("kj_per_100", "kj", "energy_kj", "energie [kj]")))
+        kj = _parse_decimal(_first_present(raw, ("kj_per_100", "kj", "energy_kj", "energie [kj]", "enerc [kj]")))
         if kj is not None:
             kcal = (kj / KJ_TO_KCAL).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-
     if kcal is None:
         kcal = (
             protein * Decimal("4") + carbs * Decimal("4") + fat * Decimal("9")
@@ -132,10 +150,16 @@ def normalize_base_food_row(raw: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     fiber = _parse_decimal(
-        _first_present(raw, ("fibers_g", "fiber_per_100", "fiber", "vlaknina", "vláknina", "vláknina celková [g]", "fibt"))
+        _first_present(
+            raw,
+            ("fibers_g", "fiber_per_100", "fiber", "vlaknina", "vláknina", "vláknina celková [g]", "fibt [g]", "fibt"),
+        )
     )
     sugar = _parse_decimal(
-        _first_present(raw, ("sugars_g", "sugar_per_100", "sugars_per_100", "sugar", "cukry", "cukry celkové [g]"))
+        _first_present(
+            raw,
+            ("sugars_g", "sugar_per_100", "sugars_per_100", "sugar", "cukry", "cukry celkové [g]", "sugar [g]"),
+        )
     )
     saturated_fat = _parse_decimal(
         _first_present(
@@ -145,20 +169,20 @@ def normalize_base_food_row(raw: dict[str, Any]) -> dict[str, Any] | None:
                 "saturated_fat_per_100",
                 "saturated_fat",
                 "nasycene_mastne_kyseliny",
-                "nasycené mastné kyseliny",
                 "nasycené mastné kyseliny [g]",
+                "fasat [g]",
                 "fasat",
             ),
         )
     )
     salt = _parse_decimal(
-        _first_present(raw, ("salt_g", "salt_per_100", "salt", "sul", "sůl", "sůl [g]", "nacl"))
+        _first_present(raw, ("salt_g", "salt_per_100", "salt", "sul", "sůl", "sůl [g]", "nacl [g]", "nacl"))
     )
     if salt is None:
-        sodium_mg = _parse_decimal(_first_present(raw, ("sodium_mg", "sodik", "sodík", "sodík [mg]", "na")))
+        sodium_mg = _parse_decimal(_first_present(raw, ("sodium_mg", "sodik", "sodík", "na [mg]", "na")))
         if sodium_mg is not None:
             salt = (sodium_mg * SODIUM_MG_TO_SALT_G).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
-
+    
     unit = _normalize_unit(_first_present(raw, ("unit", "jednotka", "mj")))
 
     return {
@@ -194,19 +218,29 @@ def load_base_food_rows(file_path: str | Path) -> list[dict[str, Any]]:
         return [row for row in data if isinstance(row, dict)]
 
     if suffix in {".csv", ".tsv"}:
+        raw_bytes = path.read_bytes()
+        text = None
         for encoding in ("utf-8-sig", "cp1250", "latin-1"):
             try:
-                text = path.read_text(encoding=encoding)
+                text = raw_bytes.decode(encoding)
                 break
             except UnicodeDecodeError:
                 continue
-        else:
+        if text is None:
             raise ValueError(f"Nepodařilo se dekódovat soubor {path} (podporováno UTF-8 a CP1250).")
 
         sample = text[:4096]
-        delimiter = "\t" if suffix == ".tsv" else (";" if sample.count(";") > sample.count(",") else ",")
-        reader = csv.DictReader(text.splitlines(), delimiter=delimiter)
-        return [dict(row) for row in reader]
+        delimiter = "\t" if suffix == ".tsv" else (";" if sample.count(";") >= sample.count(",") else ",")
+        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
+        parsed_rows: list[dict[str, Any]] = []
+        for row in reader:
+            cleaned = {
+                (k.strip() if k is not None else ""): (v.strip() if isinstance(v, str) else v)
+                for k, v in row.items()
+            }
+            if any(v not in (None, "") for v in cleaned.values()):
+                parsed_rows.append(cleaned)
+        return parsed_rows
 
     raise ValueError(f"Nepodporovaný formát souboru '{suffix}'. Použijte .json nebo .csv.")
 
@@ -231,15 +265,17 @@ def import_base_foods_from_rows(
         if key and key not in existing_by_key:
             existing_by_key[key] = food
 
+    deduped_payloads: dict[str, dict[str, Any]] = {}
     for raw in raw_rows:
         normalized = normalize_base_food_row(raw)
         if normalized is None:
             stats.discarded += 1
             continue
-
-        # Ponecháme pouze pole, která existují na modelu Food
         payload = {k: v for k, v in normalized.items() if k in model_fields}
         lookup_key = payload["name"].casefold()
+        deduped_payloads[lookup_key] = payload
+
+    for lookup_key, payload in deduped_payloads.items():
         existing = existing_by_key.get(lookup_key)
 
         if existing is None:
