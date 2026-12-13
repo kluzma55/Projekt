@@ -33,28 +33,36 @@ SOLID_UNITS = {"g", "kg", "mg", "oz", "lb"}
 QUANTITY_LIQUID_RE = re.compile(r"(?:^|[\s\d.,x×])(ml|cl|dl|l)\b", re.IGNORECASE)
 QUANTITY_SOLID_RE = re.compile(r"(?:^|[\s\d.,x×])(mg|g|kg)\b", re.IGNORECASE)
 
-BEVERAGE_CATEGORY_KEYWORDS = (
-    "beverages",
-    "waters",
-    "milks",
-    "juices",
-    "nectars",
-    "sodas",
-    "beers",
-    "wines",
-    "teas",
-    "coffees",
-    "energy-drinks",
-    "plant-milks",
-    "smoothies",
-    "syrups",
-    "napoje",
-    "vody",
-    "mleka",
-    "dzusy",
-    "piva",
-    "vina",
-)
+BEVERAGE_EXACT_CATEGORIES = frozenset({
+    "en:beverages",
+    "en:waters",
+    "en:spring-waters",
+    "en:mineral-waters",
+    "en:milks",
+    "en:plant-milks",
+    "en:soy-milks",
+    "en:oat-milks",
+    "en:juices",
+    "en:fruit-juices",
+    "en:juices-and-nectars",
+    "en:nectars",
+    "en:sodas",
+    "en:colas",
+    "en:beers",
+    "en:wines",
+    "en:teas",
+    "en:iced-teas",
+    "en:coffees",
+    "en:energy-drinks",
+    "en:smoothies",
+    "en:syrups",
+    "cs:napoje",
+    "cs:vody",
+    "cs:mleka",
+    "cs:dzusy",
+    "cs:piva",
+    "cs:vina",
+})
 
 KJ_TO_KCAL = Decimal("4.184")
 MAX_KCAL = Decimal("9999.99")
@@ -192,8 +200,7 @@ def detect_unit(raw: dict) -> str:
             return Food.UNIT_G
 
     for tag in raw.get("categories_tags") or []:
-        tag_lower = str(tag).lower()
-        if any(kw in tag_lower for kw in BEVERAGE_CATEGORY_KEYWORDS):
+        if str(tag).strip().lower() in BEVERAGE_EXACT_CATEGORIES:
             return Food.UNIT_ML
 
     return Food.UNIT_G
