@@ -23,3 +23,7 @@ concepts/
 
 # Generated synchronization exports
 /server-side/exports/
+
+# Velké datové dumpy pro lokální ETL import
+*.parquet
+*.parquet.tmp

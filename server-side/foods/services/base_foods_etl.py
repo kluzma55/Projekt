@@ -198,6 +198,7 @@ def normalize_base_food_row(raw: dict[str, Any]) -> dict[str, Any] | None:
         "fibers_g": fiber,
         "salt_g": salt,
         "is_active": True,
+        "source": Food.SOURCE_BASE_FOODS,
     }
 
 
@@ -291,9 +292,13 @@ def import_base_foods_from_rows(
                 existing_by_key[lookup_key] = Food(**create_payload)
             continue
 
+        if existing.is_locked:
+            stats.unchanged += 1
+            continue
+        
         changed_fields: list[str] = []
         for field_name, new_val in payload.items():
-            if field_name == "ean":
+            if field_name in {"ean", "source"}:
                 continue
             # Nepřepisujeme existující volitelné mikroživiny hodnotou None, pokud je nový zdroj nemá
             if new_val is None and field_name in {"fibers_g", "sugars_g", "saturated_fat_g", "salt_g"}:

@@ -307,6 +307,33 @@ class FoodEtlPipelineTests(TestCase):
             "product_name": "Slovenský syr",
         }))
 
+    @patch("foods.services.etl.requests.get")
+    def test_etl_skips_locked_food(self, mock_get):
+        food = create_test_food(
+            ean="8594007778889",
+            name="Ručně opravený název",
+            kcal_per_100=Decimal("120.00"),
+            source=Food.SOURCE_OFF_PARQUET,
+            is_locked=True,
+        )
+        mock_response = mock_get.return_value
+        mock_response.raise_for_status.return_value = None
+        mock_response.json.return_value = {
+            "products": [
+                {
+                    "code": "8594007778889",
+                    "product_name": "Horší název z API",
+                    "nutriments": {"energy-kcal_100g": 999},
+                }
+            ]
+        }
+
+        stats = run_food_etl()
+        self.assertEqual(stats["skipped"], 1)
+        self.assertEqual(stats["updated"], 0)
+        food.refresh_from_db()
+        self.assertEqual(food.name, "Ručně opravený název")
+        self.assertEqual(food.kcal_per_100, Decimal("120.00"))
 
 class FoodAdminAndCommandTests(TestCase):
     """Tests for the admin ETL button and import_foods management command."""

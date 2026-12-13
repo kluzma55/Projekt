@@ -319,11 +319,15 @@ def _process_batch(raw_products: list[dict], existing_by_ean: dict[str, Food], s
             existing = existing_by_ean.get(ean)
 
             if existing is None:
-                food = Food(**cleaned, is_active=True)
+                food = Food(**cleaned, is_active=True, source=Food.SOURCE_OFF_API)
                 food.save()
                 existing_by_ean[ean] = food
                 stats["created"] += 1
             else:
+                if existing.is_locked:
+                    stats["skipped"] += 1
+                    continue
+                
                 has_changes = any(
                     getattr(existing, field) != cleaned[field]
                     for field in TRACKED_FIELDS

@@ -44,6 +44,19 @@ class Food(models.Model):
     The main food catalog. Contains the currently valid nutritional values.
     Historical values are not kept here, but in the Changelog.
     """
+
+    SOURCE_MANUAL = "manual"
+    SOURCE_BASE_FOODS = "base_foods"
+    SOURCE_OFF_API = "off_api"
+    SOURCE_OFF_PARQUET = "off_parquet"
+
+    SOURCE_CHOICES = [
+        (SOURCE_MANUAL, "Ruční zadání"),
+        (SOURCE_BASE_FOODS, "Základní suroviny (NutriDatabaze / JSON)"),
+        (SOURCE_OFF_API, "Open Food Facts API"),
+        (SOURCE_OFF_PARQUET, "Open Food Facts Parquet"),
+    ]
+    
     ean = models.CharField(max_length=13, blank=True, db_index=True)
     name = models.CharField(max_length=255)
 
@@ -83,6 +96,17 @@ class Food(models.Model):
     created_in_version = models.ForeignKey(
         DbVersion, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='created_foods',
+    )
+
+    source = models.CharField(
+        max_length=20,
+        choices=SOURCE_CHOICES,
+        default=SOURCE_OFF_API,
+        db_index=True,
+    )
+    is_locked = models.BooleanField(
+        default=False,
+        help_text="Pokud je zaškrtnuto, automatická synchronizace z OFF tuto položku nepřepíše.",
     )
 
     class Meta:
