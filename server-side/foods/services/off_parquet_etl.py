@@ -255,6 +255,7 @@ def import_off_parquet(
                 if existing is None:
                     to_create.append(Food(**payload))
                     stats.created += 1
+                    continue
                 else:
                     # Pokud položku ručně upravil/uzamkl admin, import na ni nesahá
                     if existing.is_locked:
